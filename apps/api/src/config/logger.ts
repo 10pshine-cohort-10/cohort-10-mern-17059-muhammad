@@ -14,6 +14,9 @@ const redactPaths = [
   'accessToken',
   'refreshToken',
   'tokenHash',
+  'DATABASE_URL',
+  'databaseUrl',
+  'connectionString',
 ];
 
 export const logger = pino({
