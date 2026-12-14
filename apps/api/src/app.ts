@@ -1,4 +1,5 @@
 import express, { type Express, type Router } from 'express';
+import { corsMiddleware } from './middleware/cors.js';
 import { errorHandler } from './middleware/error-handler.js';
 import { notFoundHandler } from './middleware/not-found.js';
 import { requestLogger } from './middleware/request-logger.js';
@@ -13,6 +14,7 @@ export function createApp(options: AppOptions = {}): Express {
 
   app.disable('x-powered-by');
   app.use(requestLogger);
+  app.use(corsMiddleware);
   app.use(express.json({ limit: '1mb' }));
   app.use('/api', options.apiRouter ?? apiRouter);
   app.use(notFoundHandler);

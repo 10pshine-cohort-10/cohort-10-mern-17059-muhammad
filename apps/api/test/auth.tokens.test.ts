@@ -1,7 +1,8 @@
 import { expect } from 'chai';
-import { jwtVerify } from 'jose';
+import { SignJWT, jwtVerify } from 'jose';
 import { describe, it } from 'mocha';
 import {
+  getRefreshCookieClearOptions,
   getRefreshCookieOptions,
   getRefreshTokenExpiresAt,
   refreshCookie,
@@ -11,10 +12,12 @@ import {
   createAccessToken,
   generateRefreshToken,
   hashRefreshToken,
+  verifyAccessToken,
 } from '../src/utils/tokens.js';
 
 const baseEnv: NodeJS.ProcessEnv = {
   DATABASE_URL: 'postgresql://user:password@localhost:5432/notes_app_test',
+  FRONTEND_ORIGIN: 'http://localhost:5173',
   JWT_SECRET: 'a'.repeat(48),
   JWT_ISSUER: 'notes-app-api',
   JWT_AUDIENCE: 'notes-app-web',
@@ -34,7 +37,7 @@ describe('Authentication token utilities', () => {
     });
 
     expect(protectedHeader).to.include({ alg: 'HS256', typ: 'JWT' });
-    expect(payload).to.have.all.keys('sub', 'iss', 'aud', 'iat', 'exp');
+    expect(payload).to.have.all.keys('sub', 'jti', 'iss', 'aud', 'iat', 'exp');
     expect(payload.sub).to.equal(userId);
     expect(payload.iss).to.equal(env.JWT_ISSUER);
     expect(payload.aud).to.equal(env.JWT_AUDIENCE);
@@ -43,6 +46,36 @@ describe('Authentication token utilities', () => {
     expect((payload.exp as number) - (payload.iat as number)).to.equal(
       env.ACCESS_TOKEN_TTL_SECONDS,
     );
+  });
+
+  it('verifies access tokens and returns the authenticated user ID', async () => {
+    const userId = '9f1c5f1e-6f95-4d9e-9f8f-8f4e5c2b7a11';
+    const token = await createAccessToken(userId);
+
+    expect(await verifyAccessToken(token)).to.deep.equal({ userId });
+  });
+
+  it('rejects a token signed with a different secret', async () => {
+    const userId = '9f1c5f1e-6f95-4d9e-9f8f-8f4e5c2b7a11';
+    const now = Math.floor(Date.now() / 1000);
+    const token = await new SignJWT({})
+      .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
+      .setSubject(userId)
+      .setIssuer(env.JWT_ISSUER)
+      .setAudience(env.JWT_AUDIENCE)
+      .setIssuedAt(now)
+      .setExpirationTime(now + 60)
+      .sign(new TextEncoder().encode('b'.repeat(48)));
+
+    let caught: unknown;
+
+    try {
+      await verifyAccessToken(token);
+    } catch (error) {
+      caught = error;
+    }
+
+    expect(caught).to.be.instanceOf(Error);
   });
 
   it('generates unique refresh tokens and hashes them deterministically', () => {
@@ -60,6 +93,8 @@ describe('Authentication token utilities', () => {
   it('uses secure HttpOnly cookies in production and HTTP-compatible cookies locally', () => {
     const production = getRefreshCookieOptions('production');
     const development = getRefreshCookieOptions('development');
+    const productionClear = getRefreshCookieClearOptions('production');
+    const developmentClear = getRefreshCookieClearOptions('development');
 
     expect(production).to.include({
       httpOnly: true,
@@ -74,6 +109,19 @@ describe('Authentication token utilities', () => {
       sameSite: 'lax',
       path: refreshCookie.path,
     });
+    expect(productionClear).to.include({
+      httpOnly: true,
+      secure: true,
+      sameSite: 'lax',
+      path: refreshCookie.path,
+    });
+    expect(developmentClear).to.include({
+      httpOnly: true,
+      secure: false,
+      sameSite: 'lax',
+      path: refreshCookie.path,
+    });
+    expect(productionClear).to.not.have.property('maxAge');
   });
 
   it('computes refresh-token expiration from the configured lifetime', () => {
@@ -89,10 +137,36 @@ describe('Authentication environment validation', () => {
   it('accepts and coerces valid authentication configuration', () => {
     const parsed = loadEnv(baseEnv);
 
+    expect(parsed.FRONTEND_ORIGIN).to.equal('http://localhost:5173');
     expect(parsed.JWT_ISSUER).to.equal('notes-app-api');
     expect(parsed.JWT_AUDIENCE).to.equal('notes-app-web');
     expect(parsed.ACCESS_TOKEN_TTL_SECONDS).to.equal(120);
     expect(parsed.REFRESH_TOKEN_TTL_DAYS).to.equal(3);
+  });
+
+  it('normalizes a trailing slash on the frontend origin', () => {
+    const parsed = loadEnv({
+      ...baseEnv,
+      FRONTEND_ORIGIN: 'http://localhost:5173/',
+    });
+
+    expect(parsed.FRONTEND_ORIGIN).to.equal('http://localhost:5173');
+  });
+
+  it('rejects a missing frontend origin', () => {
+    const withoutOrigin: NodeJS.ProcessEnv = { ...baseEnv };
+    delete withoutOrigin.FRONTEND_ORIGIN;
+
+    expect(() => loadEnv(withoutOrigin)).to.throw(/FRONTEND_ORIGIN/);
+  });
+
+  it('rejects wildcard and path-bearing frontend origins', () => {
+    expect(() => loadEnv({ ...baseEnv, FRONTEND_ORIGIN: '*' })).to.throw(
+      /FRONTEND_ORIGIN/,
+    );
+    expect(() =>
+      loadEnv({ ...baseEnv, FRONTEND_ORIGIN: 'https://example.com/app' }),
+    ).to.throw(/FRONTEND_ORIGIN/);
   });
 
   it('rejects a missing JWT secret', () => {

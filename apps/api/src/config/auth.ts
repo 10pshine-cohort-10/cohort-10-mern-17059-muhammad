@@ -18,6 +18,11 @@ export const loginRateLimit = Object.freeze({
   limit: 10,
 });
 
+export const refreshRateLimit = Object.freeze({
+  windowMs: 15 * 60 * 1000,
+  limit: 60,
+});
+
 export const refreshCookie = Object.freeze({
   name: 'refresh_token',
   path: '/api/v1/auth',
@@ -39,5 +44,16 @@ export function getRefreshCookieOptions(
     sameSite: refreshCookie.sameSite,
     path: refreshCookie.path,
     maxAge: env.REFRESH_TOKEN_TTL_DAYS * millisecondsPerDay,
+  };
+}
+
+export function getRefreshCookieClearOptions(
+  nodeEnv: Env['NODE_ENV'] = env.NODE_ENV,
+): CookieOptions {
+  return {
+    httpOnly: true,
+    secure: nodeEnv === 'production',
+    sameSite: refreshCookie.sameSite,
+    path: refreshCookie.path,
   };
 }

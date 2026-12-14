@@ -19,6 +19,34 @@ const envSchema = z.object({
     .refine((value) => /^postgres(ql)?:\/\//.test(value), {
       message: 'Must be a PostgreSQL connection URL.',
     }),
+  FRONTEND_ORIGIN: z
+    .string({ error: 'FRONTEND_ORIGIN is required.' })
+    .trim()
+    .transform((value) => value.replace(/\/+$/, ''))
+    .refine(
+      (value) => {
+        if (value.length === 0 || value === '*') {
+          return false;
+        }
+
+        try {
+          const url = new URL(value);
+
+          return (
+            (url.protocol === 'http:' || url.protocol === 'https:') &&
+            url.origin === value &&
+            url.username === '' &&
+            url.password === ''
+          );
+        } catch {
+          return false;
+        }
+      },
+      {
+        message:
+          'FRONTEND_ORIGIN must be an exact http(s) origin without a path or wildcard.',
+      },
+    ),
   JWT_SECRET: z
     .string({ error: 'JWT_SECRET is required.' })
     .refine((value) => Buffer.byteLength(value, 'utf8') >= 32, {

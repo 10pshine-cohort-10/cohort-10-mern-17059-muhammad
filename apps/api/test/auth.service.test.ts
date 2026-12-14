@@ -1,9 +1,12 @@
 import { verify } from '@node-rs/argon2';
 import { expect } from 'chai';
+import { jwtVerify } from 'jose';
 import { describe, it } from 'mocha';
-import type {
-  CreateRefreshTokenSessionInput,
-  RefreshTokenSessionRepository,
+import {
+  type CreateRefreshTokenSessionInput,
+  type RefreshTokenRotationOutcome,
+  type RefreshTokenSessionRepository,
+  type RotateRefreshTokenInput,
 } from '../src/repositories/refresh-token-session.repository.js';
 import {
   DuplicateEmailError,
@@ -14,6 +17,7 @@ import {
 } from '../src/repositories/user.repository.js';
 import { createAuthService } from '../src/services/auth.service.js';
 import { AppError } from '../src/utils/app-error.js';
+import { env } from '../src/config/env.js';
 import { hashPassword } from '../src/utils/password.js';
 import { hashRefreshToken } from '../src/utils/tokens.js';
 import type { LoginInput, RegisterInput } from '../src/validators/auth.validator.js';
@@ -29,12 +33,18 @@ const validLoginInput: LoginInput = {
   password: validInput.password,
 };
 
+const userId = '9f1c5f1e-6f95-4d9e-9f8f-8f4e5c2b7a11';
+const familyId = '6f1c5f1e-6f95-4d9e-9f8f-8f4e5c2b7a12';
+
 class FakeUserRepository implements UserRepository {
   existingEmail: string | null = null;
   createError: Error | null = null;
   createdInput: CreateUserInput | null = null;
   loginUser: UserCredentials | null = null;
   loginError: Error | null = null;
+  profileUser: UserProfile | null = null;
+  profileError: Error | null = null;
+  requestedUserId: string | null = null;
 
   async emailExists(email: string): Promise<boolean> {
     return email === this.existingEmail;
@@ -48,7 +58,7 @@ class FakeUserRepository implements UserRepository {
     }
 
     return {
-      id: '9f1c5f1e-6f95-4d9e-9f8f-8f4e5c2b7a11',
+      id: userId,
       name: input.name,
       email: input.email,
       createdAt: new Date('2026-01-01T00:00:00.000Z'),
@@ -62,17 +72,50 @@ class FakeUserRepository implements UserRepository {
 
     return this.loginUser?.email === email ? this.loginUser : null;
   }
+
+  async findById(id: string): Promise<UserProfile | null> {
+    this.requestedUserId = id;
+
+    if (this.profileError !== null) {
+      throw this.profileError;
+    }
+
+    return this.profileUser?.id === id ? this.profileUser : null;
+  }
 }
 
 class FakeRefreshTokenSessionRepository implements RefreshTokenSessionRepository {
   createdInput: CreateRefreshTokenSessionInput | null = null;
   createError: Error | null = null;
+  rotateInput: RotateRefreshTokenInput | null = null;
+  rotateOutcome: RefreshTokenRotationOutcome = { status: 'invalid' };
+  rotateError: Error | null = null;
+  revokedTokenHash: string | null = null;
+  revokeError: Error | null = null;
 
   async create(input: CreateRefreshTokenSessionInput): Promise<void> {
     this.createdInput = input;
 
     if (this.createError !== null) {
       throw this.createError;
+    }
+  }
+
+  async rotate(input: RotateRefreshTokenInput): Promise<RefreshTokenRotationOutcome> {
+    this.rotateInput = input;
+
+    if (this.rotateError !== null) {
+      throw this.rotateError;
+    }
+
+    return this.rotateOutcome;
+  }
+
+  async revokeFamilyByTokenHash(tokenHash: string): Promise<void> {
+    this.revokedTokenHash = tokenHash;
+
+    if (this.revokeError !== null) {
+      throw this.revokeError;
     }
   }
 }
@@ -97,6 +140,15 @@ async function expectAppError(
   throw new Error(`Expected the operation to fail with ${code}.`);
 }
 
+function passwordUser(): UserCredentials {
+  return {
+    id: userId,
+    name: validInput.name,
+    email: validInput.email,
+    passwordHash: '',
+  };
+}
+
 describe('Auth service registration', () => {
   it('hashes the password and returns only public user information', async () => {
     const repository = new FakeUserRepository();
@@ -105,7 +157,7 @@ describe('Auth service registration', () => {
     const user = await service.register(validInput);
 
     expect(user).to.deep.equal({
-      id: '9f1c5f1e-6f95-4d9e-9f8f-8f4e5c2b7a11',
+      id: userId,
       name: validInput.name,
       email: validInput.email,
       createdAt: '2026-01-01T00:00:00.000Z',
@@ -169,12 +221,9 @@ describe('Auth service login', () => {
   it('verifies the Argon2id password and creates a hashed refresh session', async () => {
     const repository = new FakeUserRepository();
     const sessions = new FakeRefreshTokenSessionRepository();
-    const passwordHash = await hashPassword(validInput.password);
     repository.loginUser = {
-      id: '9f1c5f1e-6f95-4d9e-9f8f-8f4e5c2b7a11',
-      name: validInput.name,
-      email: validInput.email,
-      passwordHash,
+      ...passwordUser(),
+      passwordHash: await hashPassword(validInput.password),
     };
     const service = createAuthService(repository, sessions);
 
@@ -194,6 +243,9 @@ describe('Auth service login', () => {
     }
 
     expect(sessions.createdInput.userId).to.equal(repository.loginUser.id);
+    expect(sessions.createdInput.familyId).to.match(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+    );
     expect(sessions.createdInput.tokenHash).to.equal(hashRefreshToken(result.refreshToken));
     expect(sessions.createdInput.tokenHash).to.not.equal(result.refreshToken);
     expect(sessions.createdInput.expiresAt).to.equal(result.refreshTokenExpiresAt);
@@ -203,9 +255,7 @@ describe('Auth service login', () => {
     const repository = new FakeUserRepository();
     const sessions = new FakeRefreshTokenSessionRepository();
     repository.loginUser = {
-      id: '9f1c5f1e-6f95-4d9e-9f8f-8f4e5c2b7a11',
-      name: validInput.name,
-      email: validInput.email,
+      ...passwordUser(),
       passwordHash: await hashPassword(validInput.password),
     };
     const service = createAuthService(repository, sessions);
@@ -234,9 +284,7 @@ describe('Auth service login', () => {
     const sessions = new FakeRefreshTokenSessionRepository();
     const databaseError = new Error('session insert failed');
     repository.loginUser = {
-      id: '9f1c5f1e-6f95-4d9e-9f8f-8f4e5c2b7a11',
-      name: validInput.name,
-      email: validInput.email,
+      ...passwordUser(),
       passwordHash: await hashPassword(validInput.password),
     };
     sessions.createError = databaseError;
@@ -251,5 +299,162 @@ describe('Auth service login', () => {
     }
 
     expect(caught).to.equal(databaseError);
+  });
+});
+
+describe('Auth service refresh', () => {
+  it('rotates the refresh token and issues a new access token', async () => {
+    const repository = new FakeUserRepository();
+    const sessions = new FakeRefreshTokenSessionRepository();
+    sessions.rotateOutcome = { status: 'rotated', userId, familyId };
+    const service = createAuthService(repository, sessions);
+
+    const result = await service.refresh('presented-refresh-token');
+
+    expect(result.accessToken).to.be.a('string').and.not.empty;
+    expect(result.refreshToken).to.be.a('string').and.not.empty;
+    expect(result.refreshTokenExpiresAt).to.be.instanceOf(Date);
+
+    if (sessions.rotateInput === null) {
+      throw new Error('Expected the repository to rotate a session.');
+    }
+
+    expect(sessions.rotateInput.tokenHash).to.equal(
+      hashRefreshToken('presented-refresh-token'),
+    );
+    expect(sessions.rotateInput.tokenHash).to.not.equal('presented-refresh-token');
+    expect(sessions.rotateInput.replacementTokenHash).to.equal(
+      hashRefreshToken(result.refreshToken),
+    );
+    expect(sessions.rotateInput.replacementExpiresAt).to.equal(result.refreshTokenExpiresAt);
+
+    const { payload } = await jwtVerify(
+      result.accessToken,
+      new TextEncoder().encode(env.JWT_SECRET),
+      {
+        algorithms: ['HS256'],
+        issuer: env.JWT_ISSUER,
+        audience: env.JWT_AUDIENCE,
+      },
+    );
+
+    expect(payload.sub).to.equal(userId);
+  });
+
+  it('rejects a missing refresh token without touching the repository', async () => {
+    const repository = new FakeUserRepository();
+    const sessions = new FakeRefreshTokenSessionRepository();
+    const service = createAuthService(repository, sessions);
+
+    await expectAppError(service.refresh(undefined), 401, 'UNAUTHORIZED');
+
+    expect(sessions.rotateInput).to.equal(null);
+  });
+
+  it('rejects an unknown or expired refresh token', async () => {
+    const repository = new FakeUserRepository();
+    const sessions = new FakeRefreshTokenSessionRepository();
+    sessions.rotateOutcome = { status: 'invalid' };
+    const service = createAuthService(repository, sessions);
+
+    await expectAppError(service.refresh('unknown-token'), 401, 'UNAUTHORIZED');
+  });
+
+  it('rejects a reused refresh token with the same generic error', async () => {
+    const repository = new FakeUserRepository();
+    const sessions = new FakeRefreshTokenSessionRepository();
+    sessions.rotateOutcome = { status: 'reused' };
+    const service = createAuthService(repository, sessions);
+
+    await expectAppError(service.refresh('revoked-token'), 401, 'UNAUTHORIZED');
+  });
+
+  it('propagates rotation database errors unchanged', async () => {
+    const repository = new FakeUserRepository();
+    const sessions = new FakeRefreshTokenSessionRepository();
+    const databaseError = new Error('rotation failed');
+    sessions.rotateError = databaseError;
+    const service = createAuthService(repository, sessions);
+
+    let caught: unknown;
+
+    try {
+      await service.refresh('presented-refresh-token');
+    } catch (error) {
+      caught = error;
+    }
+
+    expect(caught).to.equal(databaseError);
+  });
+});
+
+describe('Auth service logout', () => {
+  it('revokes the family for the presented refresh token hash', async () => {
+    const repository = new FakeUserRepository();
+    const sessions = new FakeRefreshTokenSessionRepository();
+    const service = createAuthService(repository, sessions);
+
+    await service.logout('presented-refresh-token');
+
+    expect(sessions.revokedTokenHash).to.equal(hashRefreshToken('presented-refresh-token'));
+  });
+
+  it('is a no-op when no refresh token is present', async () => {
+    const repository = new FakeUserRepository();
+    const sessions = new FakeRefreshTokenSessionRepository();
+    const service = createAuthService(repository, sessions);
+
+    await service.logout(undefined);
+
+    expect(sessions.revokedTokenHash).to.equal(null);
+  });
+
+  it('propagates revocation database errors unchanged', async () => {
+    const repository = new FakeUserRepository();
+    const sessions = new FakeRefreshTokenSessionRepository();
+    const databaseError = new Error('revocation failed');
+    sessions.revokeError = databaseError;
+    const service = createAuthService(repository, sessions);
+
+    let caught: unknown;
+
+    try {
+      await service.logout('presented-refresh-token');
+    } catch (error) {
+      caught = error;
+    }
+
+    expect(caught).to.equal(databaseError);
+  });
+});
+
+describe('Auth service current user', () => {
+  it('returns only the public profile for an existing user', async () => {
+    const repository = new FakeUserRepository();
+    repository.profileUser = {
+      id: userId,
+      name: validInput.name,
+      email: validInput.email,
+      createdAt: new Date('2026-01-01T00:00:00.000Z'),
+    };
+    const service = createAuthService(repository);
+
+    const user = await service.getCurrentUser(userId);
+
+    expect(repository.requestedUserId).to.equal(userId);
+    expect(user).to.deep.equal({
+      id: userId,
+      name: validInput.name,
+      email: validInput.email,
+      createdAt: '2026-01-01T00:00:00.000Z',
+    });
+    expect(user).to.not.have.property('passwordHash');
+  });
+
+  it('rejects a token whose user no longer exists', async () => {
+    const repository = new FakeUserRepository();
+    const service = createAuthService(repository);
+
+    await expectAppError(service.getCurrentUser(userId), 401, 'UNAUTHORIZED');
   });
 });

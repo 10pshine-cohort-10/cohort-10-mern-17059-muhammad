@@ -23,6 +23,14 @@ export interface LoginResponse {
   accessToken: string;
 }
 
+export interface RefreshResponse {
+  accessToken: string;
+}
+
+export interface CurrentUserResponse {
+  user: PublicUser;
+}
+
 export interface ValidationErrorDetail {
   field: string;
   message: string;

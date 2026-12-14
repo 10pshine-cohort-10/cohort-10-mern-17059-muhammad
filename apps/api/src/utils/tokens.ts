@@ -1,5 +1,5 @@
-import { createHash, randomBytes } from 'node:crypto';
-import { SignJWT } from 'jose';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { SignJWT, jwtVerify } from 'jose';
 import { env } from '../config/env.js';
 
 const jwtSecret = new TextEncoder().encode(env.JWT_SECRET);
@@ -12,11 +12,27 @@ export async function createAccessToken(userId: string): Promise<string> {
   return new SignJWT({})
     .setProtectedHeader({ alg: jwtAlgorithm, typ: 'JWT' })
     .setSubject(userId)
+    .setJti(randomUUID())
     .setIssuer(env.JWT_ISSUER)
     .setAudience(env.JWT_AUDIENCE)
     .setIssuedAt(issuedAt)
     .setExpirationTime(issuedAt + env.ACCESS_TOKEN_TTL_SECONDS)
     .sign(jwtSecret);
+}
+
+export async function verifyAccessToken(token: string): Promise<{ userId: string }> {
+  const { payload } = await jwtVerify(token, jwtSecret, {
+    algorithms: [jwtAlgorithm],
+    issuer: env.JWT_ISSUER,
+    audience: env.JWT_AUDIENCE,
+    requiredClaims: ['sub', 'iat', 'exp'],
+  });
+
+  if (typeof payload.sub !== 'string' || payload.sub.length === 0) {
+    throw new Error('Access token is missing a subject.');
+  }
+
+  return { userId: payload.sub };
 }
 
 export function generateRefreshToken(): string {

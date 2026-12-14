@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { getRefreshTokenExpiresAt } from '../config/auth.js';
 import {
   refreshTokenSessionRepository,
@@ -10,6 +11,7 @@ import {
 } from '../repositories/user.repository.js';
 import type { PublicUser, UserSummary } from '../types/api.js';
 import { AppError } from '../utils/app-error.js';
+import { unauthenticatedError } from '../utils/auth-errors.js';
 import { hashPassword, verifyPassword } from '../utils/password.js';
 import { createAccessToken, generateRefreshToken, hashRefreshToken } from '../utils/tokens.js';
 import type { LoginInput, RegisterInput } from '../validators/auth.validator.js';
@@ -21,9 +23,18 @@ export interface LoginResult {
   refreshTokenExpiresAt: Date;
 }
 
+export interface RefreshResult {
+  accessToken: string;
+  refreshToken: string;
+  refreshTokenExpiresAt: Date;
+}
+
 export interface AuthService {
   register(input: RegisterInput): Promise<PublicUser>;
   login(input: LoginInput): Promise<LoginResult>;
+  refresh(refreshToken: string | undefined): Promise<RefreshResult>;
+  logout(refreshToken: string | undefined): Promise<void>;
+  getCurrentUser(userId: string): Promise<PublicUser>;
 }
 
 // A valid Argon2id hash of a throwaway value. Verifying it for unknown emails
@@ -97,6 +108,7 @@ export function createAuthService(
 
       await sessions.create({
         userId: user.id,
+        familyId: randomUUID(),
         tokenHash: hashRefreshToken(refreshToken),
         expiresAt: refreshTokenExpiresAt,
       });
@@ -110,6 +122,55 @@ export function createAuthService(
         accessToken,
         refreshToken,
         refreshTokenExpiresAt,
+      };
+    },
+
+    async refresh(refreshToken) {
+      if (refreshToken === undefined || refreshToken.length === 0) {
+        throw unauthenticatedError();
+      }
+
+      const replacementToken = generateRefreshToken();
+      const replacementExpiresAt = getRefreshTokenExpiresAt();
+      const outcome = await sessions.rotate({
+        tokenHash: hashRefreshToken(refreshToken),
+        replacementTokenHash: hashRefreshToken(replacementToken),
+        replacementExpiresAt,
+      });
+
+      if (outcome.status !== 'rotated') {
+        throw unauthenticatedError();
+      }
+
+      const accessToken = await createAccessToken(outcome.userId);
+
+      return {
+        accessToken,
+        refreshToken: replacementToken,
+        refreshTokenExpiresAt: replacementExpiresAt,
+      };
+    },
+
+    async logout(refreshToken) {
+      if (refreshToken === undefined || refreshToken.length === 0) {
+        return;
+      }
+
+      await sessions.revokeFamilyByTokenHash(hashRefreshToken(refreshToken));
+    },
+
+    async getCurrentUser(userId) {
+      const user = await users.findById(userId);
+
+      if (user === null) {
+        throw unauthenticatedError();
+      }
+
+      return {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        createdAt: user.createdAt.toISOString(),
       };
     },
   };

@@ -163,7 +163,7 @@ describe('POST /api/v1/auth/login', () => {
     );
 
     expect(protectedHeader).to.include({ alg: 'HS256', typ: 'JWT' });
-    expect(payload).to.have.all.keys('sub', 'iss', 'aud', 'iat', 'exp');
+    expect(payload).to.have.all.keys('sub', 'jti', 'iss', 'aud', 'iat', 'exp');
     expect(payload.sub).to.equal(user.id);
     expect(payload.iss).to.equal(env.JWT_ISSUER);
     expect(payload.aud).to.equal(env.JWT_AUDIENCE);
@@ -269,9 +269,12 @@ describe('POST /api/v1/auth/login', () => {
       findForLogin: async () => {
         throw new Error('secret database details');
       },
+      findById: async () => null,
     };
     const unusedSessions: RefreshTokenSessionRepository = {
       create: async () => {},
+      rotate: async () => ({ status: 'invalid' }),
+      revokeFamilyByTokenHash: async () => {},
     };
     const failingApp = createApp({
       apiRouter: createApiRouter({
@@ -303,6 +306,8 @@ describe('POST /api/v1/auth/login', () => {
       create: async () => {
         throw new Error('secret session storage details');
       },
+      rotate: async () => ({ status: 'invalid' }),
+      revokeFamilyByTokenHash: async () => {},
     };
     const failingApp = createApp({
       apiRouter: createApiRouter({
@@ -338,6 +343,15 @@ describe('POST /api/v1/auth/login', () => {
         refreshToken: 'stub-refresh-token',
         refreshTokenExpiresAt: new Date('2026-01-01T00:00:00.000Z'),
       }),
+      refresh: async () => {
+        throw new Error('Not used by this test.');
+      },
+      logout: async () => {
+        throw new Error('Not used by this test.');
+      },
+      getCurrentUser: async () => {
+        throw new Error('Not used by this test.');
+      },
     };
     const limitedApp = createApp({
       apiRouter: createApiRouter({

@@ -114,11 +114,14 @@ Use UUID primary keys and UTC timestamps. Prisma schema is the authoritative dat
 
 - `id`
 - `userId`
+- `familyId` (token-family identifier; every login starts a family and every rotation stays in the same family)
 - `tokenHash` (never store the raw refresh token)
 - `expiresAt`
 - `revokedAt` (nullable)
 - `createdAt`
 - Optional metadata such as a non-sensitive session label; do not store secrets.
+
+A token family is the revocation unit. Rotation revokes the presented row and inserts a replacement row with the same `familyId` in one transaction. Reuse of a rotated or revoked token revokes every active row in the family. Index `familyId` for these updates and `userId` for per-user revocation and cleanup.
 
 Add indexes for common access patterns, especially notes by `(userId, updatedAt)`, `(userId, isArchived)`, and `(userId, isPinned)`, and tags by `userId`. Choose cascade behavior deliberately and test it.
 
@@ -167,7 +170,7 @@ Use appropriate HTTP status codes. Do not return password hashes, refresh-token 
 
 ### Token lifecycle
 
-- Issue a short-lived signed access JWT after login. Sign an HS256 token with `jose` using `JWT_SECRET`, `JWT_ISSUER`, and `JWT_AUDIENCE`; keep the user ID in `sub` and avoid unnecessary personal claims.
+- Issue a short-lived signed access JWT after login. Sign an HS256 token with `jose` using `JWT_SECRET`, `JWT_ISSUER`, and `JWT_AUDIENCE`; keep the user ID in `sub`, add a unique `jti`, and avoid unnecessary personal claims.
 - Return the access token to the frontend and keep it in memory; do not persist it in `localStorage` or `sessionStorage`.
 - Issue a cryptographically random refresh token in a `Secure`, `HttpOnly`, appropriately `SameSite` cookie. Set `Secure` in HTTPS environments; document the local-development cookie configuration. Use `Path=/api/v1/auth` and a host-only cookie.
 - Store only a hash of the refresh token in the database. Use SHA-256 for the high-entropy random token; never store or log the raw value.
@@ -175,15 +178,32 @@ Use appropriate HTTP status codes. Do not return password hashes, refresh-token 
 - Detect reuse of a rotated/revoked refresh token and revoke the affected session (or token family) as appropriate.
 - Logout revokes the current refresh session and clears the cookie.
 - Define access and refresh expiration values in configuration (`ACCESS_TOKEN_TTL_SECONDS`, `REFRESH_TOKEN_TTL_DAYS`); do not hardcode secrets or durations throughout the code.
-- Future refresh/logout endpoints must validate the request `Origin` and/or a CSRF token in addition to the `SameSite` cookie policy.
+- Require refresh and logout requests to carry an `Origin` that exactly matches `FRONTEND_ORIGIN`; reject missing or unexpected origins. Keep CORS restricted to that origin with credentials enabled.
+
+### Refresh rotation and reuse detection
+
+- Each login creates a new `RefreshTokenSession` row and a new `familyId`. Each refresh inserts a new row with the same `familyId`.
+- Rotation and family revocation run in an interactive Prisma transaction.
+- A PostgreSQL transaction-scoped advisory lock keyed by `familyId` serializes every rotation and revocation within a family. Concurrent refreshes of the same token therefore produce exactly one successful rotation; the other request is treated as reuse.
+- A presented token whose `revokedAt` is set is treated as reuse: every row in its family with `revokedAt = null` is revoked atomically before returning the generic unauthorized error. This prevents an attacker from continuing with a sibling token.
+- Expired tokens are rejected without issuing a replacement and without revoking a family.
+- Logout revokes the active family and clears the cookie. It is idempotent and intentionally not rate limited so clients can always clear the cookie.
+- Access tokens are stateless and remain valid until expiry after logout; the short access-token lifetime bounds this window.
+
+### Access-token authentication
+
+- Protected routes use reusable middleware that requires `Authorization: Bearer <token>`.
+- The middleware verifies the HS256 signature, issuer, audience, expiration, and required claims with `jose`, then attaches the user ID from `sub` to a typed request context.
+- Missing, malformed, expired, wrong-issuer, wrong-audience, unsupported-algorithm, and invalid-signature tokens return the generic `401 UNAUTHORIZED` response.
+- The user ID is never taken from request bodies, query strings, or custom headers.
 
 ### Additional safeguards
 
 - Hash passwords using Argon2id or bcrypt with a suitable work factor.
 - Validate and normalize email addresses.
-- Apply rate limiting to registration, login, and refresh endpoints.
-- Configure CORS to allow only the frontend origin and credentials where required.
-- Protect cookie-authenticated refresh/logout operations against CSRF. Use a deliberate SameSite policy and an Origin/CSRF-token strategy appropriate to the deployment.
+- Apply rate limiting to registration, login, and refresh endpoints. Logout is intentionally unlimited so clients can always clear the cookie.
+- Configure CORS to allow only `FRONTEND_ORIGIN` and credentials where required.
+- Protect cookie-authenticated refresh/logout operations against CSRF with exact `Origin` validation plus a deliberate `SameSite` policy.
 - Validate all request data and enforce request-size limits.
 - Treat rich-text content as untrusted. Render through Tiptap's safe rendering path; sanitize any HTML output before rendering if HTML is generated or accepted.
 - Enforce user ownership in service/repository queries, not only in the UI.
