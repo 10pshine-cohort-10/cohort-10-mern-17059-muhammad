@@ -14,9 +14,17 @@ export interface UserProfile {
   createdAt: Date;
 }
 
+export interface UserCredentials {
+  id: string;
+  name: string;
+  email: string;
+  passwordHash: string;
+}
+
 export interface UserRepository {
   emailExists(email: string): Promise<boolean>;
   create(input: CreateUserInput): Promise<UserProfile>;
+  findForLogin(email: string): Promise<UserCredentials | null>;
 }
 
 export class DuplicateEmailError extends Error {
@@ -65,6 +73,18 @@ export function createUserRepository(client: PrismaClient = prisma): UserReposit
 
         throw error;
       }
+    },
+
+    async findForLogin(email) {
+      return client.user.findUnique({
+        where: { email },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          passwordHash: true,
+        },
+      });
     },
   };
 }

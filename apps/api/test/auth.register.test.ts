@@ -194,6 +194,7 @@ describe('POST /api/v1/auth/register', () => {
       create: async () => {
         throw new Error('secret database details');
       },
+      findForLogin: async () => null,
     };
     const failingApp = createApp({
       apiRouter: createApiRouter({
@@ -230,6 +231,9 @@ describe('POST /api/v1/auth/register', () => {
         email: input.email,
         createdAt: '2026-01-01T00:00:00.000Z',
       }),
+      login: async () => {
+        throw new Error('Not used by this test.');
+      },
     };
     const limitedApp = createApp({
       apiRouter: createApiRouter({

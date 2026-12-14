@@ -1,4 +1,4 @@
-import { hash, type Options } from '@node-rs/argon2';
+import { hash, verify, type Options } from '@node-rs/argon2';
 
 // `@node-rs/argon2` exposes Algorithm as an ambient const enum, which cannot be
 // accessed with verbatimModuleSyntax enabled. 2 is Algorithm.Argon2id.
@@ -12,4 +12,11 @@ const argon2Options: Options = {
 
 export async function hashPassword(password: string): Promise<string> {
   return hash(password, argon2Options);
+}
+
+export async function verifyPassword(
+  passwordHash: string,
+  password: string,
+): Promise<boolean> {
+  return verify(passwordHash, password);
 }

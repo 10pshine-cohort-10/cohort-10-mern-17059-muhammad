@@ -39,7 +39,7 @@ Do not guess script names before they exist. Keep this README synchronized with 
 
 ## Testing
 
-Run the backend tests with `npm test --workspace @notes-app/api`. Registration tests use the PostgreSQL database configured in `apps/api/.env`, require the Prisma migrations to be applied, and remove their test users after the suite.
+Run the backend tests with `npm test --workspace @notes-app/api`. Authentication tests use the PostgreSQL database configured in `apps/api/.env`, require the Prisma migrations to be applied, and remove their test users after the suite. The API requires the JWT variables listed in `apps/api/.env.example`; replace the example placeholder `JWT_SECRET` before starting it.
 
 ## Documentation
 

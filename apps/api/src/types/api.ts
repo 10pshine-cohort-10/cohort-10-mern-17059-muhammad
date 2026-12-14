@@ -4,15 +4,23 @@ export interface HealthResponse {
   uptimeSeconds: number;
 }
 
-export interface PublicUser {
+export interface UserSummary {
   id: string;
   name: string;
   email: string;
+}
+
+export interface PublicUser extends UserSummary {
   createdAt: string;
 }
 
 export interface RegisterResponse {
   user: PublicUser;
+}
+
+export interface LoginResponse {
+  user: UserSummary;
+  accessToken: string;
 }
 
 export interface ValidationErrorDetail {

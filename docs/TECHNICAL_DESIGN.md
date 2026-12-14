@@ -167,14 +167,15 @@ Use appropriate HTTP status codes. Do not return password hashes, refresh-token 
 
 ### Token lifecycle
 
-- Issue a short-lived signed access JWT after login.
+- Issue a short-lived signed access JWT after login. Sign an HS256 token with `jose` using `JWT_SECRET`, `JWT_ISSUER`, and `JWT_AUDIENCE`; keep the user ID in `sub` and avoid unnecessary personal claims.
 - Return the access token to the frontend and keep it in memory; do not persist it in `localStorage` or `sessionStorage`.
-- Issue a cryptographically random refresh token in a `Secure`, `HttpOnly`, appropriately `SameSite` cookie. Set `Secure` in HTTPS environments; document the local-development cookie configuration.
-- Store only a hash of the refresh token in the database.
+- Issue a cryptographically random refresh token in a `Secure`, `HttpOnly`, appropriately `SameSite` cookie. Set `Secure` in HTTPS environments; document the local-development cookie configuration. Use `Path=/api/v1/auth` and a host-only cookie.
+- Store only a hash of the refresh token in the database. Use SHA-256 for the high-entropy random token; never store or log the raw value.
 - Rotate the refresh token on every successful refresh. Revoke the old token/session atomically.
 - Detect reuse of a rotated/revoked refresh token and revoke the affected session (or token family) as appropriate.
 - Logout revokes the current refresh session and clears the cookie.
-- Define access and refresh expiration values in configuration; do not hardcode secrets or durations throughout the code.
+- Define access and refresh expiration values in configuration (`ACCESS_TOKEN_TTL_SECONDS`, `REFRESH_TOKEN_TTL_DAYS`); do not hardcode secrets or durations throughout the code.
+- Future refresh/logout endpoints must validate the request `Origin` and/or a CSRF token in addition to the `SameSite` cookie policy.
 
 ### Additional safeguards
 

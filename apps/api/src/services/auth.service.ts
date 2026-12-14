@@ -1,16 +1,35 @@
-import type { PublicUser } from '../types/api.js';
-import type { RegisterInput } from '../validators/auth.validator.js';
+import { getRefreshTokenExpiresAt } from '../config/auth.js';
+import {
+  refreshTokenSessionRepository,
+  type RefreshTokenSessionRepository,
+} from '../repositories/refresh-token-session.repository.js';
 import {
   DuplicateEmailError,
   userRepository,
   type UserRepository,
 } from '../repositories/user.repository.js';
+import type { PublicUser, UserSummary } from '../types/api.js';
 import { AppError } from '../utils/app-error.js';
-import { hashPassword } from '../utils/password.js';
+import { hashPassword, verifyPassword } from '../utils/password.js';
+import { createAccessToken, generateRefreshToken, hashRefreshToken } from '../utils/tokens.js';
+import type { LoginInput, RegisterInput } from '../validators/auth.validator.js';
+
+export interface LoginResult {
+  user: UserSummary;
+  accessToken: string;
+  refreshToken: string;
+  refreshTokenExpiresAt: Date;
+}
 
 export interface AuthService {
   register(input: RegisterInput): Promise<PublicUser>;
+  login(input: LoginInput): Promise<LoginResult>;
 }
+
+// A valid Argon2id hash of a throwaway value. Verifying it for unknown emails
+// keeps the login response time close to the wrong-password path.
+const dummyPasswordHash =
+  '$argon2id$v=19$m=19456,t=2,p=1$Xp1vrZpm1yi2rvJeOEvTGQ$4FfGCWaiQfnBAAU5vBgzoVdShMG7MshvSBjqWb02qSo';
 
 function emailAlreadyExistsError(): AppError {
   return new AppError(
@@ -20,17 +39,24 @@ function emailAlreadyExistsError(): AppError {
   );
 }
 
-export function createAuthService(repository: UserRepository = userRepository): AuthService {
+function invalidCredentialsError(): AppError {
+  return new AppError(401, 'INVALID_CREDENTIALS', 'Invalid email or password.');
+}
+
+export function createAuthService(
+  users: UserRepository = userRepository,
+  sessions: RefreshTokenSessionRepository = refreshTokenSessionRepository,
+): AuthService {
   return {
     async register(input) {
-      if (await repository.emailExists(input.email)) {
+      if (await users.emailExists(input.email)) {
         throw emailAlreadyExistsError();
       }
 
       const passwordHash = await hashPassword(input.password);
 
       try {
-        const user = await repository.create({
+        const user = await users.create({
           name: input.name,
           email: input.email,
           passwordHash,
@@ -49,6 +75,42 @@ export function createAuthService(repository: UserRepository = userRepository): 
 
         throw error;
       }
+    },
+
+    async login(input) {
+      const user = await users.findForLogin(input.email);
+
+      if (user === null) {
+        await verifyPassword(dummyPasswordHash, input.password);
+        throw invalidCredentialsError();
+      }
+
+      const passwordMatches = await verifyPassword(user.passwordHash, input.password);
+
+      if (!passwordMatches) {
+        throw invalidCredentialsError();
+      }
+
+      const refreshToken = generateRefreshToken();
+      const refreshTokenExpiresAt = getRefreshTokenExpiresAt();
+      const accessToken = await createAccessToken(user.id);
+
+      await sessions.create({
+        userId: user.id,
+        tokenHash: hashRefreshToken(refreshToken),
+        expiresAt: refreshTokenExpiresAt,
+      });
+
+      return {
+        user: {
+          id: user.id,
+          name: user.name,
+          email: user.email,
+        },
+        accessToken,
+        refreshToken,
+        refreshTokenExpiresAt,
+      };
     },
   };
 }
