@@ -37,11 +37,16 @@ The exact scripts should be added as the monorepo is scaffolded. The intended se
 
 Do not guess script names before they exist. Keep this README synchronized with the actual scripts and environment variables once the project is scaffolded.
 
+## Testing
+
+Run the backend tests with `npm test --workspace @notes-app/api`. Registration tests use the PostgreSQL database configured in `apps/api/.env`, require the Prisma migrations to be applied, and remove their test users after the suite.
+
 ## Documentation
 
 - `AGENTS.md` — instructions for AI coding agents and contributors.
 - `docs/PROJECT_SPEC.md` — product requirements, scope, and acceptance criteria.
 - `docs/TECHNICAL_DESIGN.md` — architecture, data model, API, security, testing, logging, quality analysis, and Git workflow.
+- `docs/API.md` — implemented HTTP API contracts and error responses.
 
 ## Project principles
 
