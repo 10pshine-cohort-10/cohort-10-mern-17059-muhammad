@@ -242,3 +242,189 @@ Refresh and logout are cookie-authenticated state-changing operations. Both requ
 - Local development uses HTTP, so the cookie is not marked `Secure` there. Production must be served over HTTPS so `Secure` is effective.
 - The refresh-token family is the revocation unit. Logout and reuse detection revoke every active token in the family.
 - Never log passwords, access tokens, refresh tokens, token hashes, cookies, or authorization headers.
+
+## Notes
+
+All note endpoints require `Authorization: Bearer <access-token>`. The owner comes only from the verified access token, never from the request body, query string, or a custom header. Every database operation is scoped to the authenticated user, and a note owned by another user returns the same `404 NOT_FOUND` response as a note that does not exist.
+
+Note responses use this shape:
+
+```json
+{
+  "note": {
+    "id": "7b1f5c1e-6f95-4d9e-9f8f-8f4e5c2b7a11",
+    "title": "Meeting notes",
+    "content": {
+      "type": "doc",
+      "content": [
+        {
+          "type": "paragraph",
+          "content": [{ "type": "text", "text": "Discuss the roadmap." }]
+        }
+      ]
+    },
+    "isPinned": false,
+    "isArchived": false,
+    "createdAt": "2026-12-15T09:00:00.000Z",
+    "updatedAt": "2026-12-15T09:00:00.000Z"
+  }
+}
+```
+
+- The owner `userId` is not returned.
+- New notes start with `isPinned` and `isArchived` set to `false`. These fields are returned but are not writable through the CRUD endpoints yet.
+- Note responses use `Cache-Control: no-store`.
+
+### Create a note
+
+`POST /api/v1/notes`
+
+Request body:
+
+```json
+{
+  "title": "Meeting notes",
+  "content": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "paragraph",
+        "content": [{ "type": "text", "text": "Discuss the roadmap." }]
+      }
+    ]
+  }
+}
+```
+
+| Field | Type | Rules |
+|---|---|---|
+| `title` | string | Required, trimmed, 1-200 characters. |
+| `content` | object | Required Tiptap JSON document with `type: "doc"`. See [Note content validation](#note-content-validation). |
+
+Unknown fields are rejected, including `userId`, `id`, `isPinned`, `isArchived`, `createdAt`, and `updatedAt`.
+
+Success: `201 Created`
+
+```json
+{
+  "note": {
+    "id": "7b1f5c1e-6f95-4d9e-9f8f-8f4e5c2b7a11",
+    "title": "Meeting notes",
+    "content": { "type": "doc", "content": [] },
+    "isPinned": false,
+    "isArchived": false,
+    "createdAt": "2026-12-15T09:00:00.000Z",
+    "updatedAt": "2026-12-15T09:00:00.000Z"
+  }
+}
+```
+
+Errors:
+
+| Status | Code | Meaning |
+|---|---|---|
+| `400` | `VALIDATION_ERROR` | The body is missing fields, has invalid values, contains unknown fields, or has invalid rich-text content. |
+| `401` | `UNAUTHORIZED` | The access token is missing, malformed, expired, or invalid. |
+| `413` | `PAYLOAD_TOO_LARGE` | The request body exceeds the API's 1 MB JSON limit. |
+| `500` | `INTERNAL_SERVER_ERROR` | An unexpected server error occurred. |
+
+### List notes
+
+`GET /api/v1/notes`
+
+Returns only the authenticated user's notes, ordered by most recently updated first:
+
+```json
+{
+  "notes": [
+    {
+      "id": "7b1f5c1e-6f95-4d9e-9f8f-8f4e5c2b7a11",
+      "title": "Meeting notes",
+      "content": { "type": "doc", "content": [] },
+      "isPinned": false,
+      "isArchived": false,
+      "createdAt": "2026-12-15T09:00:00.000Z",
+      "updatedAt": "2026-12-15T09:00:00.000Z"
+    }
+  ]
+}
+```
+
+An account with no notes receives `200 OK` with `{ "notes": [] }`.
+
+Errors:
+
+| Status | Code | Meaning |
+|---|---|---|
+| `401` | `UNAUTHORIZED` | The access token is missing, malformed, expired, or invalid. |
+| `500` | `INTERNAL_SERVER_ERROR` | An unexpected server error occurred. |
+
+### Get a note
+
+`GET /api/v1/notes/:id`
+
+`:id` must be a UUID. Success: `200 OK` with the standard `{ "note": ... }` response.
+
+Errors:
+
+| Status | Code | Meaning |
+|---|---|---|
+| `400` | `VALIDATION_ERROR` | `:id` is not a valid UUID. |
+| `401` | `UNAUTHORIZED` | The access token is missing, malformed, expired, or invalid. |
+| `404` | `NOT_FOUND` | The note does not exist or belongs to another user. |
+| `500` | `INTERNAL_SERVER_ERROR` | An unexpected server error occurred. |
+
+### Update a note
+
+`PATCH /api/v1/notes/:id`
+
+Request body must contain at least one of:
+
+| Field | Type | Rules |
+|---|---|---|
+| `title` | string | Trimmed, 1-200 characters. |
+| `content` | object | Tiptap JSON document with `type: "doc"`. |
+
+Unknown fields are rejected, including `userId`, `id`, `createdAt`, and `updatedAt`. Only the supplied fields change; `updatedAt` is refreshed by the server.
+
+Success: `200 OK` with the standard `{ "note": ... }` response.
+
+Errors:
+
+| Status | Code | Meaning |
+|---|---|---|
+| `400` | `VALIDATION_ERROR` | The body is empty, contains unknown fields, has invalid values, or has invalid rich-text content. |
+| `401` | `UNAUTHORIZED` | The access token is missing, malformed, expired, or invalid. |
+| `404` | `NOT_FOUND` | The note does not exist or belongs to another user. |
+| `413` | `PAYLOAD_TOO_LARGE` | The request body exceeds the API's 1 MB JSON limit. |
+| `500` | `INTERNAL_SERVER_ERROR` | An unexpected server error occurred. |
+
+### Delete a note
+
+`DELETE /api/v1/notes/:id`
+
+Success: `204 No Content`
+
+Errors:
+
+| Status | Code | Meaning |
+|---|---|---|
+| `400` | `VALIDATION_ERROR` | `:id` is not a valid UUID. |
+| `401` | `UNAUTHORIZED` | The access token is missing, malformed, expired, or invalid. |
+| `404` | `NOT_FOUND` | The note does not exist or belongs to another user. |
+| `500` | `INTERNAL_SERVER_ERROR` | An unexpected server error occurred. |
+
+### Note content validation
+
+`content` must be a Tiptap JSON document:
+
+- The root must be an object with `type` equal to `"doc"`.
+- The root may contain a `content` array of nodes.
+- Nodes may contain `type`, `text`, `attrs`, `marks`, and `content`. Unknown fields are rejected.
+- A `text` node must contain a string `text` value and may contain `marks`. Non-text nodes cannot contain `text`.
+- A node cannot contain both `text` and child `content`.
+- Node and mark `type` values must start with a letter and contain only letters, digits, underscores, or hyphens.
+- Attribute values must be valid JSON values.
+- Limits: 256 KB of serialized content, 100 levels of nesting, 20,000 nodes, 200,000 text characters, 50 marks per node, and 64 characters per type name.
+
+Malformed or oversized content returns `400 VALIDATION_ERROR` with a `content` detail. Note titles and validation messages are never written to logs.
