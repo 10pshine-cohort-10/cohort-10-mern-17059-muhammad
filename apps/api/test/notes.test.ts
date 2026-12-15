@@ -159,11 +159,13 @@ describe('Notes API', () => {
       'isArchived',
       'createdAt',
       'updatedAt',
+      'tags',
     );
     expect(response.body.note.title).to.equal('Meeting notes');
     expect(response.body.note.content).to.deep.equal(validContent);
     expect(response.body.note.isPinned).to.equal(false);
     expect(response.body.note.isArchived).to.equal(false);
+    expect(response.body.note.tags).to.deep.equal([]);
     expect(response.body.note).to.not.have.property('userId');
     expect(response.body.note.id).to.be.a('string');
     expect(Number.isNaN(Date.parse(response.body.note.createdAt))).to.equal(false);

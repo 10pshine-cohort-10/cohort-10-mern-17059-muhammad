@@ -6,6 +6,11 @@ export type JsonValue =
   | JsonValue[]
   | { [key: string]: JsonValue };
 
+export interface NoteTagSummary {
+  id: string;
+  name: string;
+}
+
 export interface TiptapMark {
   type: string;
   attrs?: Record<string, JsonValue>;

@@ -7,4 +7,11 @@ export const noteRules = Object.freeze({
   contentMaxTypeLength: 64,
   contentMaxMarksPerNode: 50,
   contentMaxAttributeDepth: 20,
+  searchMaxLength: 200,
+  importMaxNotes: 500,
+});
+
+export const notesExport = Object.freeze({
+  format: 'notes-app-export' as const,
+  version: 1 as const,
 });

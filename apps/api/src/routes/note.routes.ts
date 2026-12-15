@@ -2,8 +2,12 @@ import { Router } from 'express';
 import {
   createCreateNoteController,
   createDeleteNoteController,
+  createExportNotesController,
   createGetNoteController,
+  createImportNotesController,
   createListNotesController,
+  createRemoveNoteTagController,
+  createSetNoteTagsController,
   createUpdateNoteController,
 } from '../controllers/note.controller.js';
 import { authenticate } from '../middleware/authenticate.js';
@@ -24,8 +28,15 @@ export function createNoteRouter(options: NoteRouterOptions = {}): Router {
     next();
   });
 
+  router.get('/export', createExportNotesController(service));
+  router.post('/import', createImportNotesController(service));
+
   router.post('/', createCreateNoteController(service));
   router.get('/', createListNotesController(service));
+
+  router.put('/:id/tags', createSetNoteTagsController(service));
+  router.delete('/:id/tags/:tagId', createRemoveNoteTagController(service));
+
   router.get('/:id', createGetNoteController(service));
   router.patch('/:id', createUpdateNoteController(service));
   router.delete('/:id', createDeleteNoteController(service));
