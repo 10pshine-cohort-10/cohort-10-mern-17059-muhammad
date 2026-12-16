@@ -115,4 +115,104 @@ describe('API client', () => {
       message: 'Unable to reach the server. Check your connection and try again.',
     });
   });
+
+  it('attaches the in-memory access token to authenticated requests', async () => {
+    const fetchMock = createFetchMock();
+    fetchMock.mockResolvedValue(jsonResponse({ user: { id: 'user-1' } }));
+    const getAccessToken = jest.fn(() => 'access-token');
+    const refreshAccessToken = jest.fn(async () => 'fresh-token');
+    const client = createApiClient({
+      baseUrl: 'http://localhost:4000/api',
+      fetchImpl: fetchMock,
+      auth: { getAccessToken, refreshAccessToken },
+    });
+
+    await client.get('/v1/auth/me');
+
+    const [, init] = fetchMock.mock.calls[0];
+    const headers = init.headers as Headers;
+
+    expect(headers.get('Authorization')).toBe('Bearer access-token');
+    expect(refreshAccessToken).not.toHaveBeenCalled();
+  });
+
+  it('refreshes once and retries a request that returns 401', async () => {
+    const fetchMock = createFetchMock();
+    fetchMock
+      .mockResolvedValueOnce(
+        jsonResponse(
+          { error: { code: 'UNAUTHORIZED', message: 'Unauthorized.', details: [] } },
+          401,
+        ),
+      )
+      .mockResolvedValueOnce(jsonResponse({ user: { id: 'user-1' } }));
+    const getAccessToken = jest.fn(() => 'expired-token');
+    const refreshAccessToken = jest.fn(async () => 'fresh-token');
+    const client = createApiClient({
+      baseUrl: 'http://localhost:4000/api',
+      fetchImpl: fetchMock,
+      auth: { getAccessToken, refreshAccessToken },
+    });
+
+    await expect(client.get('/v1/auth/me')).resolves.toEqual({ user: { id: 'user-1' } });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(refreshAccessToken).toHaveBeenCalledTimes(1);
+    const firstHeaders = fetchMock.mock.calls[0][1].headers as Headers;
+    const retryHeaders = fetchMock.mock.calls[1][1].headers as Headers;
+    expect(firstHeaders.get('Authorization')).toBe('Bearer expired-token');
+    expect(retryHeaders.get('Authorization')).toBe('Bearer fresh-token');
+  });
+
+  it('does not retry when refresh returns null', async () => {
+    const fetchMock = createFetchMock();
+    fetchMock.mockResolvedValue(
+      jsonResponse(
+        { error: { code: 'UNAUTHORIZED', message: 'Unauthorized.', details: [] } },
+        401,
+      ),
+    );
+    const refreshAccessToken = jest.fn(async () => null);
+    const client = createApiClient({
+      baseUrl: 'http://localhost:4000/api',
+      fetchImpl: fetchMock,
+      auth: { getAccessToken: () => 'expired-token', refreshAccessToken },
+    });
+
+    await expect(client.get('/v1/auth/me')).rejects.toMatchObject({
+      status: 401,
+      code: 'UNAUTHORIZED',
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(refreshAccessToken).toHaveBeenCalledTimes(1);
+  });
+
+  it('skips auth headers and refresh handling when auth is disabled', async () => {
+    const fetchMock = createFetchMock();
+    fetchMock.mockResolvedValue(
+      jsonResponse(
+        { error: { code: 'INVALID_CREDENTIALS', message: 'Invalid credentials.', details: [] } },
+        401,
+      ),
+    );
+    const getAccessToken = jest.fn(() => 'access-token');
+    const refreshAccessToken = jest.fn(async () => 'fresh-token');
+    const client = createApiClient({
+      baseUrl: 'http://localhost:4000/api',
+      fetchImpl: fetchMock,
+      auth: { getAccessToken, refreshAccessToken },
+    });
+
+    await expect(
+      client.post(
+        '/v1/auth/login',
+        { email: 'ada@example.com', password: 'password' },
+        { auth: false },
+      ),
+    ).rejects.toMatchObject({ status: 401, code: 'INVALID_CREDENTIALS' });
+
+    const headers = fetchMock.mock.calls[0][1].headers as Headers;
+    expect(headers.get('Authorization')).toBeNull();
+    expect(refreshAccessToken).not.toHaveBeenCalled();
+  });
 });

@@ -7,10 +7,16 @@ export type FetchImplementation = (input: string, init: RequestInit) => Promise<
 export type ApiQueryValue = string | number | boolean | null | undefined;
 
 export interface ApiRequestOptions {
+  auth?: boolean;
   body?: unknown;
   headers?: HeadersInit;
   query?: Record<string, ApiQueryValue>;
   signal?: AbortSignal;
+}
+
+export interface ApiAuthHandlers {
+  getAccessToken: () => string | null;
+  refreshAccessToken: () => Promise<string | null>;
 }
 
 export interface ApiClient {
@@ -22,6 +28,7 @@ export interface ApiClient {
 }
 
 export interface CreateApiClientOptions {
+  auth?: ApiAuthHandlers;
   baseUrl: string;
   fetchImpl?: FetchImplementation;
 }
@@ -95,39 +102,56 @@ export function createApiClient(options: CreateApiClientOptions): ApiClient {
     path: string,
     requestOptions: ApiRequestOptions = {},
   ): Promise<T> {
-    const headers = new Headers(requestOptions.headers);
-    headers.set('Accept', 'application/json');
+    const authEnabled = requestOptions.auth !== false;
 
-    let body: string | undefined;
+    async function send(accessToken: string | null): Promise<Response> {
+      const headers = new Headers(requestOptions.headers);
+      headers.set('Accept', 'application/json');
 
-    if (requestOptions.body !== undefined) {
-      headers.set('Content-Type', 'application/json');
-      body = JSON.stringify(requestOptions.body);
-    }
-
-    let response: Response;
-
-    try {
-      response = await fetchImpl(
-        buildUrl(options.baseUrl, path, requestOptions.query),
-        {
-          method,
-          headers,
-          body,
-          credentials: 'include',
-          signal: requestOptions.signal,
-        },
-      );
-    } catch (error) {
-      if (isAbortError(error)) {
-        throw error;
+      if (authEnabled && accessToken !== null) {
+        headers.set('Authorization', `Bearer ${accessToken}`);
       }
 
-      throw new ApiError(
-        0,
-        'NETWORK_ERROR',
-        'Unable to reach the server. Check your connection and try again.',
-      );
+      let body: string | undefined;
+
+      if (requestOptions.body !== undefined) {
+        headers.set('Content-Type', 'application/json');
+        body = JSON.stringify(requestOptions.body);
+      }
+
+      try {
+        return await fetchImpl(
+          buildUrl(options.baseUrl, path, requestOptions.query),
+          {
+            method,
+            headers,
+            body,
+            credentials: 'include',
+            signal: requestOptions.signal,
+          },
+        );
+      } catch (error) {
+        if (isAbortError(error)) {
+          throw error;
+        }
+
+        throw new ApiError(
+          0,
+          'NETWORK_ERROR',
+          'Unable to reach the server. Check your connection and try again.',
+        );
+      }
+    }
+
+    const accessToken = authEnabled ? (options.auth?.getAccessToken() ?? null) : null;
+    let response = await send(accessToken);
+
+    if (authEnabled && response.status === 401 && options.auth !== undefined) {
+      const refreshedToken = await options.auth.refreshAccessToken();
+
+      if (refreshedToken !== null) {
+        response = await send(refreshedToken);
+      }
     }
 
     if (response.status === 204) {

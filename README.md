@@ -4,7 +4,7 @@ A full-stack notes application built as a 10Pearls internship project. It suppor
 
 ## Project status
 
-The backend API and the frontend foundation are implemented. Authentication and notes UI features are the next milestones.
+The backend API, frontend foundation, and authentication flow (registration, login, session restoration, protected routes, profile overview, and logout) are implemented. Notes UI features are the next milestone.
 
 ## Agreed stack
 

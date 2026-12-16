@@ -1,6 +1,7 @@
 export { ApiError } from './api-error';
 export { createApiClient } from './api-client';
 export type {
+  ApiAuthHandlers,
   ApiClient,
   ApiQueryValue,
   ApiRequestOptions,
