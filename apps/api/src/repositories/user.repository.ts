@@ -26,6 +26,7 @@ export interface UserRepository {
   create(input: CreateUserInput): Promise<UserProfile>;
   findForLogin(email: string): Promise<UserCredentials | null>;
   findById(id: string): Promise<UserProfile | null>;
+  updateName(id: string, name: string): Promise<UserProfile | null>;
 }
 
 export class DuplicateEmailError extends Error {
@@ -36,12 +37,28 @@ export class DuplicateEmailError extends Error {
   }
 }
 
+const userProfileSelect = {
+  id: true,
+  name: true,
+  email: true,
+  createdAt: true,
+} as const;
+
 function isUniqueConstraintError(error: unknown): boolean {
   return (
     typeof error === 'object' &&
     error !== null &&
     'code' in error &&
     error.code === 'P2002'
+  );
+}
+
+function isRecordNotFoundError(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    error.code === 'P2025'
   );
 }
 
@@ -60,12 +77,7 @@ export function createUserRepository(client: PrismaClient = prisma): UserReposit
       try {
         return await client.user.create({
           data: input,
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            createdAt: true,
-          },
+          select: userProfileSelect,
         });
       } catch (error) {
         if (isUniqueConstraintError(error)) {
@@ -91,13 +103,24 @@ export function createUserRepository(client: PrismaClient = prisma): UserReposit
     async findById(id) {
       return client.user.findUnique({
         where: { id },
-        select: {
-          id: true,
-          name: true,
-          email: true,
-          createdAt: true,
-        },
+        select: userProfileSelect,
       });
+    },
+
+    async updateName(id, name) {
+      try {
+        return await client.user.update({
+          where: { id },
+          data: { name },
+          select: userProfileSelect,
+        });
+      } catch (error) {
+        if (isRecordNotFoundError(error)) {
+          return null;
+        }
+
+        throw error;
+      }
     },
   };
 }

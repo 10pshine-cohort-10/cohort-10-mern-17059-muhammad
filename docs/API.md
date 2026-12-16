@@ -203,6 +203,44 @@ Errors:
 
 Logging out revokes the refresh-token family but does not invalidate an already-issued access token; access tokens remain valid until their short expiration.
 
+### Update the current user
+
+`PATCH /api/v1/auth/me`
+
+Requires `Authorization: Bearer <access-token>`. Only the authenticated user's own profile can be updated; the user ID comes from the verified access token, not the request body.
+
+Request body:
+
+```json
+{
+  "name": "Ada Byron Lovelace"
+}
+```
+
+`name` is required, trimmed, must contain at least one non-whitespace character, and is limited to 100 characters. The body is strict: unknown fields such as `email`, `id`, or `passwordHash` are rejected with `400 VALIDATION_ERROR` rather than ignored. Email changes, password changes, and other account fields are not supported by this endpoint.
+
+Success: `200 OK`
+
+```json
+{
+  "user": {
+    "id": "9f1c5f1e-6f95-4d9e-9f8f-8f4e5c2b7a11",
+    "name": "Ada Byron Lovelace",
+    "email": "ada@example.com",
+    "createdAt": "2026-01-01T00:00:00.000Z"
+  }
+}
+```
+
+Responses use `Cache-Control: no-store` and never include password hashes, refresh-token records, or other internal fields.
+
+Errors:
+
+| Status | Code | Meaning |
+|---|---|---|
+| `400` | `VALIDATION_ERROR` | The body is missing, malformed, contains unknown fields, or `name` is invalid. |
+| `401` | `UNAUTHORIZED` | The access token is missing, malformed, expired, invalid, or refers to a user that no longer exists. |
+
 ### Access-token authentication
 
 Protected endpoints accept a short-lived access JWT in the `Authorization` header:

@@ -140,6 +140,7 @@ Use a consistent `/api/v1` prefix. Exact request/response DTOs should be defined
 | POST | `/api/v1/auth/refresh` | Rotate refresh token and issue new access token |
 | POST | `/api/v1/auth/logout` | Revoke current refresh session and clear cookie |
 | GET | `/api/v1/auth/me` | Return current user profile |
+| PATCH | `/api/v1/auth/me` | Update current user profile (name only) |
 
 ### Notes
 
