@@ -1,6 +1,5 @@
-import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { toast } from 'sonner';
+import { Link } from 'react-router-dom';
+import { AppHeader } from '../components/AppHeader';
 import { useAuth } from '../features/auth/context/AuthContext';
 
 function formatDate(value: string): string {
@@ -14,59 +13,17 @@ function formatDate(value: string): string {
 }
 
 export function ProfilePage() {
-  const { user, logout } = useAuth();
-  const navigate = useNavigate();
-  const [signingOut, setSigningOut] = useState(false);
+  const { user } = useAuth();
 
   if (user === null) {
     return null;
   }
 
-  async function handleLogout(): Promise<void> {
-    setSigningOut(true);
-
-    try {
-      await logout();
-      toast.success('You have been signed out.');
-    } catch {
-      toast.error(
-        'You were signed out on this device, but the server could not be reached to end the session.',
-      );
-    } finally {
-      setSigningOut(false);
-    }
-
-    navigate('/login', { replace: true });
-  }
-
   return (
     <div className="min-h-screen bg-slate-50">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
-          <Link to="/" className="flex items-center gap-3 text-slate-900">
-            <span
-              aria-hidden="true"
-              className="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-500 text-sm font-bold text-white"
-            >
-              N
-            </span>
-            <span className="font-semibold tracking-tight">Notes App</span>
-          </Link>
+      <AppHeader />
 
-          <button
-            type="button"
-            onClick={() => {
-              void handleLogout();
-            }}
-            disabled={signingOut}
-            className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-sky-500/40 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {signingOut ? 'Signing out…' : 'Sign out'}
-          </button>
-        </div>
-      </header>
-
-      <main className="mx-auto w-full max-w-5xl px-6 py-10">
+      <main className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 sm:py-10">
         <div className="mb-8">
           <p className="text-sm font-semibold uppercase tracking-widest text-sky-700">
             Account
@@ -113,9 +70,15 @@ export function ProfilePage() {
         <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
           <h2 className="text-lg font-semibold text-slate-900">Notes workspace</h2>
           <p className="mt-2 text-sm leading-6 text-slate-600">
-            Your notes dashboard and editor will be added in the next milestone. Your
-            session is ready for them.
+            Your notes are private to your account. Open the dashboard to create, edit, or
+            remove notes.
           </p>
+          <Link
+            to="/notes"
+            className="mt-4 inline-flex w-fit items-center justify-center rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2"
+          >
+            Open notes
+          </Link>
         </section>
       </main>
     </div>

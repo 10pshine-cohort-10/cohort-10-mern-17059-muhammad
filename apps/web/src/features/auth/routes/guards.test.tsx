@@ -52,7 +52,7 @@ function renderRoutes(initialEntry: string, mode: 'guest' | 'protected') {
             <Route element={<GuestRoute />}>
               <Route path="/login" element={<div>Guest content</div>} />
             </Route>
-            <Route path="/profile" element={<div>Profile destination</div>} />
+            <Route path="/notes" element={<div>Notes destination</div>} />
           </>
         )}
       </Routes>
@@ -102,7 +102,7 @@ describe('GuestRoute', () => {
 
     renderRoutes('/login', 'guest');
 
-    expect(screen.getByText('Profile destination')).toBeInTheDocument();
+    expect(screen.getByText('Notes destination')).toBeInTheDocument();
     expect(screen.queryByText('Guest content')).not.toBeInTheDocument();
   });
 

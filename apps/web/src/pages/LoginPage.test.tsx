@@ -47,7 +47,7 @@ function renderLogin(initialEntries: Parameters<typeof MemoryRouter>[0]['initial
           <Route element={<GuestRoute />}>
             <Route path="/login" element={<LoginPage />} />
           </Route>
-          <Route path="/profile" element={<div>Profile destination</div>} />
+          <Route path="/notes" element={<div>Notes destination</div>} />
         </Routes>
       </MemoryRouter>
     </AuthProvider>,
@@ -94,7 +94,7 @@ describe('LoginPage', () => {
     await user.type(screen.getByLabelText('Password'), 'correct-password');
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
 
-    expect(await screen.findByText('Profile destination')).toBeInTheDocument();
+    expect(await screen.findByText('Notes destination')).toBeInTheDocument();
     expect(loginAccountMock).toHaveBeenCalledWith({
       email: 'ada@example.com',
       password: 'correct-password',

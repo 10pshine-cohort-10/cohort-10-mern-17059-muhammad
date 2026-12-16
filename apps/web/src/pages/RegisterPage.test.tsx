@@ -58,7 +58,7 @@ function renderRegister() {
             <Route path="/register" element={<RegisterPage />} />
           </Route>
           <Route path="/login" element={<LoginDestination />} />
-          <Route path="/profile" element={<div>Profile destination</div>} />
+          <Route path="/notes" element={<div>Notes destination</div>} />
         </Routes>
       </MemoryRouter>
     </AuthProvider>,
@@ -111,7 +111,7 @@ describe('RegisterPage', () => {
     await user.type(screen.getByLabelText('Confirm password'), 'a-sufficiently-long-password');
     await user.click(screen.getByRole('button', { name: 'Create account' }));
 
-    expect(await screen.findByText('Profile destination')).toBeInTheDocument();
+    expect(await screen.findByText('Notes destination')).toBeInTheDocument();
     expect(registerAccountMock).toHaveBeenCalledWith({
       name: 'Ada Lovelace',
       email: 'ada@example.com',

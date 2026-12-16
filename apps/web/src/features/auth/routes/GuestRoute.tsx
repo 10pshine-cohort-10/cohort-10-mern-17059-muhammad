@@ -8,7 +8,7 @@ interface GuestRouteLocationState {
 
 function getSafeRedirectPath(state: unknown): string {
   if (typeof state !== 'object' || state === null) {
-    return '/profile';
+    return '/notes';
   }
 
   const { from } = state as GuestRouteLocationState;
@@ -17,7 +17,7 @@ function getSafeRedirectPath(state: unknown): string {
     return from;
   }
 
-  return '/profile';
+  return '/notes';
 }
 
 export function GuestRoute() {

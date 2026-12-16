@@ -109,7 +109,7 @@ export function LoginPage() {
     try {
       await login({ email: values.email.trim(), password: values.password });
       toast.success('Welcome back!');
-      navigate(locationState.from ?? '/profile', { replace: true });
+      navigate(locationState.from ?? '/notes', { replace: true });
     } catch (error) {
       const fieldErrors = getFieldErrors(error, ['email', 'password'] as const);
 

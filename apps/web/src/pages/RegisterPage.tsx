@@ -114,7 +114,7 @@ export function RegisterPage() {
 
       if (signedIn) {
         toast.success('Account created. Welcome to Notes App!');
-        navigate(redirectPath ?? '/profile', { replace: true });
+        navigate(redirectPath ?? '/notes', { replace: true });
         return;
       }
 
