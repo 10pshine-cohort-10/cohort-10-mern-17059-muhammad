@@ -37,11 +37,16 @@ The exact scripts should be added as the monorepo is scaffolded. The intended se
 
 Do not guess script names before they exist. Keep this README synchronized with the actual scripts and environment variables once the project is scaffolded.
 
+## Testing
+
+Run the backend tests with `npm test --workspace @notes-app/api`. Authentication tests use the PostgreSQL database configured in `apps/api/.env`, require the Prisma migrations to be applied, and remove their test users after the suite. Copy `apps/api/.env.example` to `apps/api/.env`, replace the example `DATABASE_URL` and `JWT_SECRET` placeholder, and set `FRONTEND_ORIGIN` to the exact browser origin allowed to call credentialed auth endpoints (for local Vite development, `http://localhost:5173`). Apply schema changes with `npm run prisma:migrate:deploy --workspace @notes-app/api` (or `prisma:migrate:dev` while developing).
+
 ## Documentation
 
 - `AGENTS.md` — instructions for AI coding agents and contributors.
 - `docs/PROJECT_SPEC.md` — product requirements, scope, and acceptance criteria.
 - `docs/TECHNICAL_DESIGN.md` — architecture, data model, API, security, testing, logging, quality analysis, and Git workflow.
+- `docs/API.md` — implemented HTTP API contracts and error responses.
 
 ## Project principles
 
