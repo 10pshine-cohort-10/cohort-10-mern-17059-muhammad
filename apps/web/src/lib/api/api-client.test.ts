@@ -70,6 +70,24 @@ describe('API client', () => {
     expect(headers.get('Content-Type')).toBe('application/json');
   });
 
+  it('sends PUT requests with JSON bodies', async () => {
+    const fetchMock = createFetchMock();
+    fetchMock.mockResolvedValue(jsonResponse({ updated: true }));
+    const client = createApiClient({
+      baseUrl: 'http://localhost:4000/api',
+      fetchImpl: fetchMock,
+    });
+
+    await client.put('/notes/note-1/tags', { tagIds: ['tag-1'] });
+
+    const [, init] = fetchMock.mock.calls[0];
+    const headers = init.headers as Headers;
+
+    expect(init.method).toBe('PUT');
+    expect(init.body).toBe(JSON.stringify({ tagIds: ['tag-1'] }));
+    expect(headers.get('Content-Type')).toBe('application/json');
+  });
+
   it('maps server error responses to ApiError', async () => {
     const fetchMock = createFetchMock();
     fetchMock.mockResolvedValue(

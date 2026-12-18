@@ -4,7 +4,7 @@ A full-stack notes application built as a 10Pearls internship project. It suppor
 
 ## Project status
 
-The backend API, frontend foundation, authentication flow (registration, login, session restoration, protected routes, profile overview, and logout), and notes workspace (dashboard with previews and timestamps, Tiptap rich-text editor, note CRUD, loading/empty/error states, and delete confirmation) are implemented. Search, filters, tags, pinning, archiving, and import/export UI are the remaining milestones.
+The backend API, frontend foundation, authentication flow (registration, login, session restoration, protected routes, profile overview, and logout), and notes workspace (dashboard with previews and timestamps, Tiptap rich-text editor, note CRUD, tag management, note tagging, search, combined tag/pinned/archive filters, pinning, archiving, loading/empty/error states, and delete confirmation) are implemented. JSON import/export UI is the remaining milestone.
 
 ## Agreed stack
 

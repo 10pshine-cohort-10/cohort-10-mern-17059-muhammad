@@ -7,9 +7,12 @@ import {
   createNote,
   deleteNote,
   getNote,
+  setNoteTags,
   updateNote,
 } from '../features/notes/api/notes-api';
 import type { NoteDto } from '../features/notes/types';
+import { listTags } from '../features/tags/api/tags-api';
+import type { TagDto } from '../features/tags/types';
 import { NoteEditorPage } from './NoteEditorPage';
 
 jest.mock('../components/AppHeader', () => ({
@@ -21,7 +24,15 @@ jest.mock('../features/notes/api/notes-api', () => ({
   deleteNote: jest.fn(),
   getNote: jest.fn(),
   listNotes: jest.fn(),
+  setNoteTags: jest.fn(),
   updateNote: jest.fn(),
+}));
+
+jest.mock('../features/tags/api/tags-api', () => ({
+  createTag: jest.fn(),
+  deleteTag: jest.fn(),
+  listTags: jest.fn(),
+  renameTag: jest.fn(),
 }));
 
 jest.mock('sonner', () => ({
@@ -34,7 +45,9 @@ jest.mock('sonner', () => ({
 const createNoteMock = jest.mocked(createNote);
 const deleteNoteMock = jest.mocked(deleteNote);
 const getNoteMock = jest.mocked(getNote);
+const setNoteTagsMock = jest.mocked(setNoteTags);
 const updateNoteMock = jest.mocked(updateNote);
+const listTagsMock = jest.mocked(listTags);
 const toastSuccessMock = jest.mocked(toast.success);
 
 function createNoteFixture(overrides: Partial<NoteDto> = {}): NoteDto {
@@ -55,6 +68,15 @@ function createNoteFixture(overrides: Partial<NoteDto> = {}): NoteDto {
     createdAt: '2026-12-15T09:00:00.000Z',
     updatedAt: '2026-12-15T10:00:00.000Z',
     tags: [],
+    ...overrides,
+  };
+}
+
+function createTagFixture(overrides: Partial<TagDto> = {}): TagDto {
+  return {
+    id: 'tag-1',
+    name: 'Work',
+    createdAt: '2026-12-15T08:00:00.000Z',
     ...overrides,
   };
 }
@@ -87,7 +109,10 @@ describe('NoteEditorPage', () => {
     createNoteMock.mockReset();
     deleteNoteMock.mockReset();
     getNoteMock.mockReset();
+    setNoteTagsMock.mockReset();
     updateNoteMock.mockReset();
+    listTagsMock.mockReset();
+    listTagsMock.mockResolvedValue({ tags: [] });
     toastSuccessMock.mockReset();
   });
 
@@ -179,6 +204,122 @@ describe('NoteEditorPage', () => {
       'href',
       '/notes',
     );
+  });
+
+  it('assigns and removes tags on an existing note', async () => {
+    const user = userEvent.setup();
+    const work = createTagFixture();
+    const personal = createTagFixture({ id: 'tag-2', name: 'Personal' });
+    const note = createNoteFixture({
+      tags: [{ id: work.id, name: work.name }],
+    });
+    const withPersonal = createNoteFixture({
+      tags: [
+        { id: work.id, name: work.name },
+        { id: personal.id, name: personal.name },
+      ],
+      updatedAt: '2026-12-15T11:00:00.000Z',
+    });
+    const withoutWork = createNoteFixture({
+      tags: [{ id: personal.id, name: personal.name }],
+      updatedAt: '2026-12-15T12:00:00.000Z',
+    });
+    listTagsMock.mockResolvedValue({ tags: [work, personal] });
+    getNoteMock.mockResolvedValue({ note });
+    setNoteTagsMock
+      .mockResolvedValueOnce({ note: withPersonal })
+      .mockResolvedValueOnce({ note: withoutWork });
+
+    renderEditNote(note.id);
+    await screen.findByRole('heading', { name: 'Edit note' });
+
+    const removeWorkButton = await screen.findByRole('button', {
+      name: 'Remove tag Work',
+    });
+    expect(removeWorkButton).toHaveAttribute('aria-pressed', 'true');
+    expect(
+      screen.getByRole('button', { name: 'Add tag Personal' }),
+    ).toHaveAttribute('aria-pressed', 'false');
+
+    await user.click(screen.getByRole('button', { name: 'Add tag Personal' }));
+
+    await waitFor(() => {
+      expect(setNoteTagsMock).toHaveBeenCalledWith('note-1', ['tag-1', 'tag-2']);
+    });
+    expect(toastSuccessMock).toHaveBeenCalledWith('Tag "Personal" added.');
+    expect(
+      await screen.findByRole('button', { name: 'Remove tag Personal' }),
+    ).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(screen.getByRole('button', { name: 'Remove tag Work' }));
+
+    await waitFor(() => {
+      expect(setNoteTagsMock).toHaveBeenLastCalledWith('note-1', ['tag-2']);
+    });
+    expect(toastSuccessMock).toHaveBeenCalledWith('Tag "Work" removed.');
+    expect(
+      await screen.findByRole('button', { name: 'Add tag Work' }),
+    ).toHaveAttribute('aria-pressed', 'false');
+    expect(
+      screen.getByRole('button', { name: 'Remove tag Personal' }),
+    ).toHaveAttribute('aria-pressed', 'true');
+    expect(updateNoteMock).not.toHaveBeenCalled();
+  });
+
+  it('shows a tag assignment error and keeps the previous selection', async () => {
+    const user = userEvent.setup();
+    const work = createTagFixture();
+    const personal = createTagFixture({ id: 'tag-2', name: 'Personal' });
+    const note = createNoteFixture({
+      tags: [{ id: work.id, name: work.name }],
+    });
+    listTagsMock.mockResolvedValue({ tags: [work, personal] });
+    getNoteMock.mockResolvedValue({ note });
+    setNoteTagsMock.mockRejectedValue(
+      new ApiError(0, 'NETWORK_ERROR', 'Unable to reach the server.'),
+    );
+
+    renderEditNote(note.id);
+    await screen.findByRole('heading', { name: 'Edit note' });
+    await screen.findByRole('button', { name: 'Add tag Personal' });
+
+    await user.click(screen.getByRole('button', { name: 'Add tag Personal' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Unable to reach the server.',
+    );
+    expect(
+      screen.getByRole('button', { name: 'Add tag Personal' }),
+    ).toHaveAttribute('aria-pressed', 'false');
+    expect(
+      screen.getByRole('button', { name: 'Remove tag Work' }),
+    ).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('retries loading tags in the editor tag picker', async () => {
+    const user = userEvent.setup();
+    const work = createTagFixture();
+    const note = createNoteFixture();
+    listTagsMock
+      .mockRejectedValueOnce(
+        new ApiError(0, 'NETWORK_ERROR', 'Unable to reach the server.'),
+      )
+      .mockResolvedValueOnce({ tags: [work] });
+    getNoteMock.mockResolvedValue({ note });
+
+    renderEditNote(note.id);
+    await screen.findByRole('heading', { name: 'Edit note' });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Unable to reach the server.',
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+
+    expect(
+      await screen.findByRole('button', { name: 'Add tag Work' }),
+    ).toBeInTheDocument();
+    expect(listTagsMock).toHaveBeenCalledTimes(2);
   });
 
   it('confirms before deleting a note from the editor', async () => {

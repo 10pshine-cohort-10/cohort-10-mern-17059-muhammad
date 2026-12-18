@@ -1,12 +1,24 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { AppHeader } from '../components/AppHeader';
 import { ConfirmDialog } from '../components/ConfirmDialog';
-import { deleteNote, listNotes } from '../features/notes/api/notes-api';
-import { NoteCard } from '../features/notes/components/NoteCard';
+import { deleteNote, listNotes, updateNote } from '../features/notes/api/notes-api';
+import { NoteCard, type NoteCardAction } from '../features/notes/components/NoteCard';
+import { NoteFilters } from '../features/notes/components/NoteFilters';
 import type { NoteDto } from '../features/notes/types';
 import { getNoteErrorMessage } from '../features/notes/utils/note-errors';
+import {
+  buildNoteListQuery,
+  hasActiveNoteFilters,
+  matchesNotePropertyFilters,
+  sortNotesByRecentActivity,
+  type ArchiveFilter,
+  type PinnedFilter,
+} from '../features/notes/utils/note-filters';
+import { TagManager } from '../features/tags/components/TagManager';
+import { useTags } from '../features/tags/hooks/use-tags';
+import type { TagDto } from '../features/tags/types';
 
 type NotesLoadState =
   | { status: 'loading' }
@@ -14,17 +26,56 @@ type NotesLoadState =
   | { status: 'ready'; notes: NoteDto[] };
 
 export function NotesDashboardPage() {
+  const tags = useTags();
   const [loadState, setLoadState] = useState<NotesLoadState>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
+  const [searchInput, setSearchInput] = useState('');
+  const [searchTerm, setSearchTerm] = useState('');
+  const [tagId, setTagId] = useState('');
+  const [pinned, setPinned] = useState<PinnedFilter>('any');
+  const [archive, setArchive] = useState<ArchiveFilter>('active');
+  const [tagManagerOpen, setTagManagerOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<NoteDto | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [busyActions, setBusyActions] = useState<Record<string, NoteCardAction>>({});
+
+  useEffect(() => {
+    const timeout = window.setTimeout(() => {
+      setSearchTerm(searchInput.trim());
+    }, 300);
+
+    return () => {
+      window.clearTimeout(timeout);
+    };
+  }, [searchInput]);
+
+  const query = useMemo(
+    () =>
+      buildNoteListQuery({
+        search: searchTerm,
+        tagId,
+        pinned,
+        archive,
+      }),
+    [archive, pinned, searchTerm, tagId],
+  );
+
+  const queryRef = useRef(query);
+  queryRef.current = query;
+
+  const hasActiveFilters = hasActiveNoteFilters({
+    search: searchInput,
+    tagId,
+    pinned,
+    archive,
+  });
 
   useEffect(() => {
     const controller = new AbortController();
     setLoadState({ status: 'loading' });
 
-    void listNotes(controller.signal)
+    void listNotes(query, controller.signal)
       .then(({ notes }) => {
         if (!controller.signal.aborted) {
           setLoadState({ status: 'ready', notes });
@@ -47,7 +98,89 @@ export function NotesDashboardPage() {
     return () => {
       controller.abort();
     };
-  }, [attempt]);
+  }, [attempt, query]);
+
+  function handleClearFilters(): void {
+    setSearchInput('');
+    setSearchTerm('');
+    setTagId('');
+    setPinned('any');
+    setArchive('active');
+  }
+
+  function applyUpdatedNote(updated: NoteDto): void {
+    setLoadState((current) => {
+      if (current.status !== 'ready') {
+        return current;
+      }
+
+      if (!matchesNotePropertyFilters(updated, queryRef.current)) {
+        return {
+          status: 'ready',
+          notes: current.notes.filter((note) => note.id !== updated.id),
+        };
+      }
+
+      return {
+        status: 'ready',
+        notes: sortNotesByRecentActivity(
+          current.notes.map((note) => (note.id === updated.id ? updated : note)),
+        ),
+      };
+    });
+  }
+
+  async function handleTogglePin(note: NoteDto): Promise<void> {
+    if (busyActions[note.id] !== undefined) {
+      return;
+    }
+
+    setBusyActions((current) => ({ ...current, [note.id]: 'pin' }));
+
+    try {
+      const { note: updated } = await updateNote(note.id, {
+        isPinned: !note.isPinned,
+      });
+      applyUpdatedNote(updated);
+      toast.success(updated.isPinned ? 'Note pinned.' : 'Note unpinned.');
+    } catch (error) {
+      toast.error(
+        getNoteErrorMessage(error, 'Unable to update the note. Please try again.'),
+      );
+    } finally {
+      setBusyActions((current) => {
+        const next = { ...current };
+        delete next[note.id];
+        return next;
+      });
+    }
+  }
+
+  async function handleToggleArchive(note: NoteDto): Promise<void> {
+    if (busyActions[note.id] !== undefined) {
+      return;
+    }
+
+    setBusyActions((current) => ({ ...current, [note.id]: 'archive' }));
+
+    try {
+      const { note: updated } = await updateNote(note.id, {
+        isArchived: !note.isArchived,
+      });
+      applyUpdatedNote(updated);
+      toast.success(updated.isArchived ? 'Note archived.' : 'Note restored.');
+    } catch (error) {
+      toast.error(
+        getNoteErrorMessage(error, 'Unable to update the note. Please try again.'),
+      );
+    } finally {
+      setBusyActions((current) => {
+        const next = { ...current };
+        delete next[note.id];
+        return next;
+      });
+    }
+  }
 
   async function handleConfirmDelete(): Promise<void> {
     if (pendingDelete === null) {
@@ -79,6 +212,44 @@ export function NotesDashboardPage() {
     }
   }
 
+  function handleTagRenamed(updatedTag: TagDto): void {
+    setLoadState((current) =>
+      current.status === 'ready'
+        ? {
+            status: 'ready',
+            notes: current.notes.map((note) => ({
+              ...note,
+              tags: note.tags.map((tag) =>
+                tag.id === updatedTag.id
+                  ? { id: updatedTag.id, name: updatedTag.name }
+                  : tag,
+              ),
+            })),
+          }
+        : current,
+    );
+  }
+
+  function handleTagDeleted(deletedTagId: string): void {
+    if (tagId === deletedTagId) {
+      setTagId('');
+    }
+
+    setLoadState((current) =>
+      current.status === 'ready'
+        ? {
+            status: 'ready',
+            notes: current.notes.map((note) => ({
+              ...note,
+              tags: note.tags.filter((tag) => tag.id !== deletedTagId),
+            })),
+          }
+        : current,
+    );
+  }
+
+  const availableTags = tags.state.status === 'ready' ? tags.state.tags : [];
+
   return (
     <div className="min-h-screen bg-slate-50">
       <AppHeader />
@@ -97,13 +268,71 @@ export function NotesDashboardPage() {
             </p>
           </div>
 
-          <Link
-            to="/notes/new"
-            className="inline-flex w-fit items-center justify-center rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2"
-          >
-            New note
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              aria-expanded={tagManagerOpen}
+              aria-controls="tag-manager-panel"
+              onClick={() => {
+                setTagManagerOpen((current) => !current);
+              }}
+              className="inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/40"
+            >
+              {tagManagerOpen ? 'Hide tag manager' : 'Manage tags'}
+            </button>
+            <Link
+              to="/notes/new"
+              className="inline-flex items-center justify-center rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2"
+            >
+              New note
+            </Link>
+          </div>
         </div>
+
+        <NoteFilters
+          search={searchInput}
+          onSearchChange={setSearchInput}
+          archive={archive}
+          onArchiveChange={setArchive}
+          pinned={pinned}
+          onPinnedChange={setPinned}
+          tagId={tagId}
+          onTagChange={setTagId}
+          tags={availableTags}
+          tagsLoading={tags.state.status === 'loading'}
+          hasActiveFilters={hasActiveFilters}
+          onClear={handleClearFilters}
+        />
+
+        {tags.state.status === 'error' && !tagManagerOpen && (
+          <div
+            role="alert"
+            className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900"
+          >
+            <span>{tags.state.message}</span>
+            <button
+              type="button"
+              onClick={tags.reload}
+              className="rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-sm font-medium text-amber-900 transition hover:bg-amber-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/40"
+            >
+              Retry tags
+            </button>
+          </div>
+        )}
+
+        {tagManagerOpen && (
+          <div id="tag-manager-panel">
+            <TagManager
+              state={tags.state}
+              onCreate={tags.create}
+              onRename={tags.rename}
+              onDelete={tags.remove}
+              onRetry={tags.reload}
+              onTagRenamed={handleTagRenamed}
+              onTagDeleted={handleTagDeleted}
+            />
+          </div>
+        )}
 
         <section aria-label="Notes list" className="mt-8">
           {loadState.status === 'loading' && (
@@ -114,7 +343,7 @@ export function NotesDashboardPage() {
                   <div
                     key={item}
                     aria-hidden="true"
-                    className="h-52 animate-pulse rounded-2xl border border-slate-200 bg-white p-5"
+                    className="h-60 animate-pulse rounded-2xl border border-slate-200 bg-white p-5"
                   />
                 ))}
               </div>
@@ -141,7 +370,23 @@ export function NotesDashboardPage() {
             </div>
           )}
 
-          {loadState.status === 'ready' && loadState.notes.length === 0 && (
+          {loadState.status === 'ready' && loadState.notes.length === 0 && hasActiveFilters && (
+            <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center shadow-sm">
+              <h2 className="text-lg font-semibold text-slate-900">No matching notes</h2>
+              <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-600">
+                Try adjusting your search or filters to find what you are looking for.
+              </p>
+              <button
+                type="button"
+                onClick={handleClearFilters}
+                className="mt-6 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2"
+              >
+                Clear all filters
+              </button>
+            </div>
+          )}
+
+          {loadState.status === 'ready' && loadState.notes.length === 0 && !hasActiveFilters && (
             <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center shadow-sm">
               <div
                 aria-hidden="true"
@@ -182,15 +427,23 @@ export function NotesDashboardPage() {
               <p className="mb-4 text-sm text-slate-600" role="status" aria-live="polite">
                 {loadState.notes.length}{' '}
                 {loadState.notes.length === 1 ? 'note' : 'notes'}
+                {hasActiveFilters ? ' match the current filters' : ''}
               </p>
               <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 {loadState.notes.map((note) => (
                   <li key={note.id}>
                     <NoteCard
                       note={note}
+                      pendingAction={busyActions[note.id] ?? null}
                       onDelete={(noteToDelete) => {
                         setDeleteError(null);
                         setPendingDelete(noteToDelete);
+                      }}
+                      onTogglePin={(noteToPin) => {
+                        void handleTogglePin(noteToPin);
+                      }}
+                      onToggleArchive={(noteToArchive) => {
+                        void handleToggleArchive(noteToArchive);
                       }}
                     />
                   </li>

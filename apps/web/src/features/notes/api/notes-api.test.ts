@@ -4,6 +4,7 @@ import {
   deleteNote,
   getNote,
   listNotes,
+  setNoteTags,
   updateNote,
 } from './notes-api';
 import type { CreateNoteInput, TiptapDocument } from '../types';
@@ -14,6 +15,7 @@ jest.mock('../../../lib/api/client', () => ({
     get: jest.fn(),
     patch: jest.fn(),
     post: jest.fn(),
+    put: jest.fn(),
   },
 }));
 
@@ -29,15 +31,34 @@ describe('notes API', () => {
     apiClientMock.get.mockReset();
     apiClientMock.patch.mockReset();
     apiClientMock.post.mockReset();
+    apiClientMock.put.mockReset();
   });
 
-  it('lists notes with an optional abort signal', async () => {
+  it('lists notes with optional filters and an abort signal', async () => {
     const controller = new AbortController();
+    const query = {
+      search: 'roadmap',
+      tagId: 'tag-1',
+      isPinned: true,
+      isArchived: false,
+    };
     apiClientMock.get.mockResolvedValue({ notes: [] });
 
-    await expect(listNotes(controller.signal)).resolves.toEqual({ notes: [] });
+    await expect(listNotes(query, controller.signal)).resolves.toEqual({ notes: [] });
     expect(apiClientMock.get).toHaveBeenCalledWith('/v1/notes', {
+      query,
       signal: controller.signal,
+    });
+  });
+
+  it('lists notes without filters by default', async () => {
+    apiClientMock.get.mockResolvedValue({ notes: [] });
+
+    await listNotes();
+
+    expect(apiClientMock.get).toHaveBeenCalledWith('/v1/notes', {
+      query: {},
+      signal: undefined,
     });
   });
 
@@ -57,12 +78,29 @@ describe('notes API', () => {
     apiClientMock.patch.mockResolvedValue({ note: { id: 'note-1' } });
 
     await createNote(createInput);
-    await updateNote('note-1', { title: 'Updated note', content });
+    await updateNote('note-1', {
+      title: 'Updated note',
+      content,
+      isPinned: true,
+      isArchived: false,
+    });
 
     expect(apiClientMock.post).toHaveBeenCalledWith('/v1/notes', createInput);
     expect(apiClientMock.patch).toHaveBeenCalledWith('/v1/notes/note-1', {
       title: 'Updated note',
       content,
+      isPinned: true,
+      isArchived: false,
+    });
+  });
+
+  it('replaces note tags with a PUT request', async () => {
+    apiClientMock.put.mockResolvedValue({ note: { id: 'note-1', tags: [] } });
+
+    await setNoteTags('note/1', ['tag-1', 'tag-2']);
+
+    expect(apiClientMock.put).toHaveBeenCalledWith('/v1/notes/note%2F1/tags', {
+      tagIds: ['tag-1', 'tag-2'],
     });
   });
 

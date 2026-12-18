@@ -10,6 +10,7 @@ import { getNoteErrorMessage, getNoteFieldError } from '../utils/note-errors';
 import { formatNoteTimestamp } from '../utils/note-format';
 import { EMPTY_NOTE_DOCUMENT } from '../utils/note-content';
 import { validateNoteTitle } from '../validation';
+import { NoteTagPicker } from '../../tags/components/NoteTagPicker';
 import { EditorToolbar } from './EditorToolbar';
 
 interface NoteEditorFormProps {
@@ -76,6 +77,10 @@ export function NoteEditorForm({ note }: NoteEditorFormProps) {
     if (title.trim().length > 0) {
       setTitleError(validateNoteTitle(title));
     }
+  }
+
+  function handleTagsUpdated(updatedNote: NoteDto): void {
+    setSavedAt(updatedNote.updatedAt);
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
@@ -262,6 +267,20 @@ export function NoteEditorForm({ note }: NoteEditorFormProps) {
             in Tiptap JSON format.
           </p>
         </div>
+
+        {note !== undefined ? (
+          <NoteTagPicker note={note} onTagsUpdated={handleTagsUpdated} />
+        ) : (
+          <section aria-labelledby="new-note-tags-heading">
+            <h2 id="new-note-tags-heading" className="text-sm font-medium text-slate-800">
+              Tags
+            </h2>
+            <p className="mt-2 text-sm leading-6 text-slate-600">
+              Save this note before adding tags. You can organize it as soon as it is
+              created.
+            </p>
+          </section>
+        )}
 
         <div className="flex flex-col-reverse gap-3 border-t border-slate-200 pt-5 sm:flex-row sm:justify-end">
           <Link

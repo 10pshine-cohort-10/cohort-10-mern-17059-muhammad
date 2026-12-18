@@ -56,4 +56,13 @@ export interface CreateNoteInput {
 export interface UpdateNoteInput {
   title?: string;
   content?: TiptapDocument;
+  isPinned?: boolean;
+  isArchived?: boolean;
 }
+
+export type NoteListQuery = {
+  search?: string;
+  tagId?: string;
+  isPinned?: boolean;
+  isArchived?: boolean;
+};

@@ -1,6 +1,6 @@
 import { ApiError } from './api-error';
 
-export type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE';
+export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 export type FetchImplementation = (input: string, init: RequestInit) => Promise<Response>;
 
@@ -23,6 +23,7 @@ export interface ApiClient {
   request<T>(method: HttpMethod, path: string, options?: ApiRequestOptions): Promise<T>;
   get<T>(path: string, options?: ApiRequestOptions): Promise<T>;
   post<T>(path: string, body?: unknown, options?: ApiRequestOptions): Promise<T>;
+  put<T>(path: string, body?: unknown, options?: ApiRequestOptions): Promise<T>;
   patch<T>(path: string, body?: unknown, options?: ApiRequestOptions): Promise<T>;
   delete<T = void>(path: string, options?: ApiRequestOptions): Promise<T>;
 }
@@ -197,6 +198,9 @@ export function createApiClient(options: CreateApiClientOptions): ApiClient {
     },
     post<T>(path: string, body?: unknown, requestOptions: ApiRequestOptions = {}): Promise<T> {
       return request<T>('POST', path, { ...requestOptions, body });
+    },
+    put<T>(path: string, body?: unknown, requestOptions: ApiRequestOptions = {}): Promise<T> {
+      return request<T>('PUT', path, { ...requestOptions, body });
     },
     patch<T>(path: string, body?: unknown, requestOptions: ApiRequestOptions = {}): Promise<T> {
       return request<T>('PATCH', path, { ...requestOptions, body });
