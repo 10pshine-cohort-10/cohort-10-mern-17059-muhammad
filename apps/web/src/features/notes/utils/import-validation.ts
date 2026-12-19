@@ -19,8 +19,8 @@ const exportNoteKeys = new Set([
   'tags',
 ]);
 const contentRootKeys = new Set(['type', 'content']);
-const isoDatePattern =
-  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
+const isoUtcDatePattern =
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?Z$/;
 const controlCharacterPattern = /[\u0000-\u001f\u007f]/;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -39,10 +39,32 @@ function hasUnsupportedKey(
 }
 
 function isIsoTimestamp(value: unknown): value is string {
+  if (typeof value !== 'string') {
+    return false;
+  }
+
+  const match = isoUtcDatePattern.exec(value);
+
+  if (match === null) {
+    return false;
+  }
+
+  const milliseconds = Date.parse(value);
+
+  if (Number.isNaN(milliseconds)) {
+    return false;
+  }
+
+  const date = new Date(milliseconds);
+  const [, year, month, day, hour, minute, second] = match;
+
   return (
-    typeof value === 'string' &&
-    isoDatePattern.test(value) &&
-    !Number.isNaN(Date.parse(value))
+    date.getUTCFullYear() === Number(year) &&
+    date.getUTCMonth() + 1 === Number(month) &&
+    date.getUTCDate() === Number(day) &&
+    date.getUTCHours() === Number(hour) &&
+    date.getUTCMinutes() === Number(minute) &&
+    date.getUTCSeconds() === Number(second)
   );
 }
 

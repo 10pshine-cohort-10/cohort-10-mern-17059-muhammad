@@ -241,6 +241,50 @@ describe('Tags API', () => {
     expect(afterRemove.body.note.tags).to.deep.equal([]);
   });
 
+  it('refreshes a note updatedAt when its tags are assigned or removed', async () => {
+    const user = await createAuthenticatedUser();
+    const note = await createNote(user.token);
+    const tag = await createTag(user.token, 'Fresh').expect(201);
+    const oldTimestamp = new Date('2020-01-01T00:00:00.000Z');
+    const resetTimestamp = async (): Promise<void> => {
+      const reset = await prisma.note.update({
+        where: { id: note.id },
+        data: { updatedAt: oldTimestamp },
+        select: { updatedAt: true },
+      });
+
+      expect(reset.updatedAt.toISOString()).to.equal(oldTimestamp.toISOString());
+    };
+
+    await resetTimestamp();
+
+    const assigned = await request(app)
+      .put(`/api/v1/notes/${note.id}/tags`)
+      .set(auth(user.token))
+      .send({ tagIds: [tag.body.tag.id] })
+      .expect(200);
+
+    expect(Date.parse(assigned.body.note.updatedAt as string)).to.be.greaterThan(
+      oldTimestamp.getTime(),
+    );
+
+    await resetTimestamp();
+
+    await request(app)
+      .delete(`/api/v1/notes/${note.id}/tags/${tag.body.tag.id as string}`)
+      .set(auth(user.token))
+      .expect(204);
+
+    const fetched = await request(app)
+      .get(`/api/v1/notes/${note.id}`)
+      .set(auth(user.token))
+      .expect(200);
+
+    expect(Date.parse(fetched.body.note.updatedAt as string)).to.be.greaterThan(
+      oldTimestamp.getTime(),
+    );
+  });
+
   it('prevents cross-user tag assignment and note access', async () => {
     const owner = await createAuthenticatedUser();
     const other = await createAuthenticatedUser();

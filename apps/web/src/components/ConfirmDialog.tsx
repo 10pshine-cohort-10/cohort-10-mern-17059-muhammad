@@ -1,5 +1,14 @@
 import { useEffect, useId, useRef } from 'react';
 
+const focusableElementSelector = [
+  'button:not([disabled])',
+  '[href]',
+  'input:not([disabled])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  '[tabindex]:not([tabindex="-1"])',
+].join(',');
+
 interface ConfirmDialogProps {
   cancelLabel?: string;
   confirmLabel: string;
@@ -32,6 +41,7 @@ export function ConfirmDialog({
   const titleId = useId();
   const descriptionId = useId();
   const cancelButtonRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const onCancelRef = useRef(onCancel);
   const loadingRef = useRef(loading);
 
@@ -50,6 +60,40 @@ export function ConfirmDialog({
       if (event.key === 'Escape' && !loadingRef.current) {
         event.preventDefault();
         onCancelRef.current();
+        return;
+      }
+
+      if (event.key !== 'Tab') {
+        return;
+      }
+
+      const dialog = dialogRef.current;
+
+      if (dialog === null) {
+        return;
+      }
+
+      const focusable = Array.from(
+        dialog.querySelectorAll<HTMLElement>(focusableElementSelector),
+      );
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+
+      if (first === undefined || last === undefined) {
+        event.preventDefault();
+        return;
+      }
+
+      const activeElement = document.activeElement;
+
+      if (event.shiftKey) {
+        if (activeElement === first || !dialog.contains(activeElement)) {
+          event.preventDefault();
+          last.focus();
+        }
+      } else if (activeElement === last || !dialog.contains(activeElement)) {
+        event.preventDefault();
+        first.focus();
       }
     }
 
@@ -71,6 +115,7 @@ export function ConfirmDialog({
       }}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

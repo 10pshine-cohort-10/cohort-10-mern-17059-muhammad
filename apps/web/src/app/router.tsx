@@ -1,13 +1,29 @@
+import { lazy, Suspense, type ReactNode } from 'react';
 import { createBrowserRouter } from 'react-router-dom';
+import { FullPageLoader } from '../features/auth/components/FullPageLoader';
 import { GuestRoute } from '../features/auth/routes/GuestRoute';
 import { RequireAuth } from '../features/auth/routes/RequireAuth';
 import { HomePage } from '../pages/HomePage';
 import { LoginPage } from '../pages/LoginPage';
-import { NoteEditorPage } from '../pages/NoteEditorPage';
 import { NotesDashboardPage } from '../pages/NotesDashboardPage';
 import { NotFoundPage } from '../pages/NotFoundPage';
 import { ProfilePage } from '../pages/ProfilePage';
 import { RegisterPage } from '../pages/RegisterPage';
+
+// Tiptap and ProseMirror are only needed in the editor, so load that route on demand.
+const NoteEditorPage = lazy(() =>
+  import('../pages/NoteEditorPage').then((module) => ({
+    default: module.NoteEditorPage,
+  })),
+);
+
+function renderNoteEditorPage(): ReactNode {
+  return (
+    <Suspense fallback={<FullPageLoader message="Loading editor…" />}>
+      <NoteEditorPage />
+    </Suspense>
+  );
+}
 
 export const router = createBrowserRouter([
   {
@@ -36,11 +52,11 @@ export const router = createBrowserRouter([
       },
       {
         path: '/notes/new',
-        element: <NoteEditorPage />,
+        element: renderNoteEditorPage(),
       },
       {
         path: '/notes/:noteId',
-        element: <NoteEditorPage />,
+        element: renderNoteEditorPage(),
       },
       {
         path: '/profile',

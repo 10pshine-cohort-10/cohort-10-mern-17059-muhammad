@@ -21,8 +21,6 @@ export interface RenameTagRecordInput {
 export interface TagRepository {
   create(userId: string, input: CreateTagRecordInput): Promise<TagRecord>;
   listByUser(userId: string): Promise<TagRecord[]>;
-  findByIdForUser(userId: string, tagId: string): Promise<TagRecord | null>;
-  findManyByIdsForUser(userId: string, tagIds: string[]): Promise<TagRecord[]>;
   renameForUser(
     userId: string,
     tagId: string,
@@ -90,20 +88,6 @@ export function createTagRepository(client: PrismaClient = prisma): TagRepositor
         where: { userId },
         select: tagSelect,
         orderBy: [{ name: 'asc' }, { createdAt: 'asc' }],
-      });
-    },
-
-    async findByIdForUser(userId, tagId) {
-      return client.tag.findFirst({
-        where: { id: tagId, userId },
-        select: tagSelect,
-      });
-    },
-
-    async findManyByIdsForUser(userId, tagIds) {
-      return client.tag.findMany({
-        where: { id: { in: tagIds }, userId },
-        select: tagSelect,
       });
     },
 

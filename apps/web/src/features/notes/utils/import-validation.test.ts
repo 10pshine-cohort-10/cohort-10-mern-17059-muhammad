@@ -78,6 +78,24 @@ describe('import validation', () => {
     expect(
       validateImportDocument({ ...createValidDocument(), exportedAt: 'yesterday' }),
     ).toBe('Import file is invalid: exportedAt must be an ISO 8601 timestamp.');
+    expect(
+      validateImportDocument({
+        ...createValidDocument(),
+        exportedAt: '2026-12-15T09:00:00+05:00',
+      }),
+    ).toBe('Import file is invalid: exportedAt must be an ISO 8601 timestamp.');
+    expect(
+      validateImportDocument({
+        ...createValidDocument(),
+        exportedAt: '2026-02-30T09:00:00.000Z',
+      }),
+    ).toBe('Import file is invalid: exportedAt must be an ISO 8601 timestamp.');
+    expect(
+      validateImportDocument({
+        ...createValidDocument(),
+        exportedAt: '2026-12-15T09:00:00Z',
+      }),
+    ).toBeUndefined();
 
     const document = createValidDocument();
     const invalidTimestampNote = {
