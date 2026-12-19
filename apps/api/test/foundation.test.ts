@@ -1,9 +1,38 @@
 import { expect } from 'chai';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
+import { testOrigin } from './auth.test-helpers.js';
 
 describe('API foundation', () => {
   const app = createApp();
+
+  describe('CORS preflight', () => {
+    it('allows PUT requests from the configured frontend origin', async () => {
+      const response = await request(app)
+        .options('/api/v1/notes/note-1/tags')
+        .set('Origin', testOrigin)
+        .set('Access-Control-Request-Method', 'PUT')
+        .set('Access-Control-Request-Headers', 'authorization,content-type')
+        .expect(204);
+
+      expect(response.headers['access-control-allow-origin']).to.equal(testOrigin);
+      expect(response.headers['access-control-allow-credentials']).to.equal('true');
+      expect(response.headers['access-control-allow-methods'])
+        .to.be.a('string')
+        .and.include('PUT');
+    });
+
+    it('rejects preflight requests from other origins', async () => {
+      const response = await request(app)
+        .options('/api/v1/notes/note-1/tags')
+        .set('Origin', 'https://attacker.example')
+        .set('Access-Control-Request-Method', 'PUT')
+        .expect(403);
+
+      expect(response.body.error.code).to.equal('FORBIDDEN');
+      expect(response.headers['access-control-allow-origin']).to.be.undefined;
+    });
+  });
 
   describe('GET /api/health', () => {
     it('returns a successful health response', async () => {

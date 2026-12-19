@@ -1,7 +1,15 @@
 import { z } from 'zod';
 import { accountRules } from '../config/auth.js';
-import type { ValidationErrorDetail } from '../types/api.js';
-import { AppError } from '../utils/app-error.js';
+import { parseBody } from './parse-body.js';
+
+const nameSchema = z
+  .string({ error: 'Name is required.' })
+  .trim()
+  .min(1, 'Name is required.')
+  .max(
+    accountRules.nameMaxLength,
+    `Name must be at most ${accountRules.nameMaxLength} characters.`,
+  );
 
 const emailSchema = z
   .string({ error: 'Email is required.' })
@@ -15,11 +23,7 @@ const emailSchema = z
 
 export const registerSchema = z
   .object({
-    name: z
-      .string({ error: 'Name is required.' })
-      .trim()
-      .min(1, 'Name is required.')
-      .max(accountRules.nameMaxLength, `Name must be at most ${accountRules.nameMaxLength} characters.`),
+    name: nameSchema,
     email: emailSchema,
     password: z
       .string({ error: 'Password is required.' })
@@ -47,28 +51,15 @@ export const loginSchema = z
   })
   .strict();
 
+export const updateProfileSchema = z
+  .object({
+    name: nameSchema,
+  })
+  .strict();
+
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
-
-function parseBody<T>(schema: z.ZodType<T>, input: unknown): T {
-  const result = schema.safeParse(input === undefined ? {} : input);
-
-  if (!result.success) {
-    const details: ValidationErrorDetail[] = result.error.issues.map((issue) => ({
-      field: issue.path.length > 0 ? issue.path.join('.') : 'body',
-      message: issue.message,
-    }));
-
-    throw new AppError(
-      400,
-      'VALIDATION_ERROR',
-      'Please check the submitted information.',
-      details,
-    );
-  }
-
-  return result.data;
-}
+export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
 
 export function parseRegisterInput(input: unknown): RegisterInput {
   return parseBody(registerSchema, input);
@@ -76,4 +67,8 @@ export function parseRegisterInput(input: unknown): RegisterInput {
 
 export function parseLoginInput(input: unknown): LoginInput {
   return parseBody(loginSchema, input);
+}
+
+export function parseUpdateProfileInput(input: unknown): UpdateProfileInput {
+  return parseBody(updateProfileSchema, input);
 }
