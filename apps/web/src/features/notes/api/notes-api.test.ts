@@ -2,12 +2,18 @@ import { apiClient } from '../../../lib/api/client';
 import {
   createNote,
   deleteNote,
+  exportNotes,
   getNote,
+  importNotes,
   listNotes,
   setNoteTags,
   updateNote,
 } from './notes-api';
-import type { CreateNoteInput, TiptapDocument } from '../types';
+import type {
+  CreateNoteInput,
+  NotesExportDocument,
+  TiptapDocument,
+} from '../types';
 
 jest.mock('../../../lib/api/client', () => ({
   apiClient: {
@@ -110,5 +116,37 @@ describe('notes API', () => {
     await deleteNote('note-1');
 
     expect(apiClientMock.delete).toHaveBeenCalledWith('/v1/notes/note-1');
+  });
+
+  it('exports notes with an optional abort signal', async () => {
+    const controller = new AbortController();
+    const document: NotesExportDocument = {
+      format: 'notes-app-export',
+      version: 1,
+      exportedAt: '2026-12-15T09:00:00.000Z',
+      notes: [],
+    };
+    apiClientMock.get.mockResolvedValue(document);
+
+    await expect(exportNotes(controller.signal)).resolves.toEqual(document);
+    expect(apiClientMock.get).toHaveBeenCalledWith('/v1/notes/export', {
+      signal: controller.signal,
+    });
+  });
+
+  it('imports a notes export document', async () => {
+    const document: NotesExportDocument = {
+      format: 'notes-app-export',
+      version: 1,
+      exportedAt: '2026-12-15T09:00:00.000Z',
+      notes: [],
+    };
+    const response = {
+      summary: { notesImported: 2, tagsCreated: 1, tagsReused: 0 },
+    };
+    apiClientMock.post.mockResolvedValue(response);
+
+    await expect(importNotes(document)).resolves.toEqual(response);
+    expect(apiClientMock.post).toHaveBeenCalledWith('/v1/notes/import', document);
   });
 });

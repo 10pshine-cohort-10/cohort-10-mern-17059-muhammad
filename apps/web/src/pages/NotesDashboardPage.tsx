@@ -6,6 +6,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { deleteNote, listNotes, updateNote } from '../features/notes/api/notes-api';
 import { NoteCard, type NoteCardAction } from '../features/notes/components/NoteCard';
 import { NoteFilters } from '../features/notes/components/NoteFilters';
+import { NotesTransferControls } from '../features/notes/components/NotesTransferControls';
 import type { NoteDto } from '../features/notes/types';
 import { getNoteErrorMessage } from '../features/notes/utils/note-errors';
 import {
@@ -269,6 +270,12 @@ export function NotesDashboardPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <NotesTransferControls
+              onImported={() => {
+                setAttempt((current) => current + 1);
+                tags.reload();
+              }}
+            />
             <button
               type="button"
               aria-expanded={tagManagerOpen}

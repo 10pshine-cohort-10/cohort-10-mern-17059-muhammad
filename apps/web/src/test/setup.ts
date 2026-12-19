@@ -40,6 +40,23 @@ if (typeof document.elementFromPoint === 'undefined') {
   document.elementFromPoint = () => null;
 }
 
+// jsdom's File/Blob implementation may not expose the async text() helper.
+if (typeof Blob.prototype.text === 'undefined') {
+  Blob.prototype.text = function readBlobText(this: Blob): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+
+      reader.onload = () => {
+        resolve(typeof reader.result === 'string' ? reader.result : '');
+      };
+      reader.onerror = () => {
+        reject(reader.error);
+      };
+      reader.readAsText(this);
+    });
+  };
+}
+
 afterEach(() => {
   cleanup();
 });

@@ -31,3 +31,9 @@ export interface RegisterResponse {
 export interface CurrentUserResponse {
   user: PublicUser;
 }
+
+export interface UpdateProfileInput {
+  name: string;
+}
+
+export type UpdateProfileResponse = CurrentUserResponse;

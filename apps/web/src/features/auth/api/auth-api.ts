@@ -5,6 +5,8 @@ import type {
   LoginResponse,
   RegisterInput,
   RegisterResponse,
+  UpdateProfileInput,
+  UpdateProfileResponse,
 } from '../types';
 
 export function registerAccount(input: RegisterInput): Promise<RegisterResponse> {
@@ -21,4 +23,10 @@ export function logoutAccount(): Promise<void> {
 
 export function getCurrentUser(signal?: AbortSignal): Promise<CurrentUserResponse> {
   return apiClient.get<CurrentUserResponse>('/v1/auth/me', { signal });
+}
+
+export function updateCurrentUser(
+  input: UpdateProfileInput,
+): Promise<UpdateProfileResponse> {
+  return apiClient.patch<UpdateProfileResponse>('/v1/auth/me', input);
 }

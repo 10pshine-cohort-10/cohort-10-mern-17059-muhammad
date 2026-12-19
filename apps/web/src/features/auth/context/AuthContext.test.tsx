@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { toast } from 'sonner';
 import { ApiError } from '../../../lib/api';
@@ -8,6 +8,7 @@ import {
   loginAccount,
   logoutAccount,
   registerAccount,
+  updateCurrentUser,
 } from '../api/auth-api';
 import { AuthProvider, useAuth } from './AuthContext';
 
@@ -16,6 +17,7 @@ jest.mock('../api/auth-api', () => ({
   loginAccount: jest.fn(),
   logoutAccount: jest.fn(),
   registerAccount: jest.fn(),
+  updateCurrentUser: jest.fn(),
 }));
 
 jest.mock('sonner', () => ({
@@ -29,6 +31,7 @@ const getCurrentUserMock = jest.mocked(getCurrentUser);
 const loginAccountMock = jest.mocked(loginAccount);
 const logoutAccountMock = jest.mocked(logoutAccount);
 const registerAccountMock = jest.mocked(registerAccount);
+const updateCurrentUserMock = jest.mocked(updateCurrentUser);
 const toastErrorMock = jest.mocked(toast.error);
 
 const publicUser = {
@@ -49,12 +52,21 @@ function createUnauthenticatedStore(): AccessTokenStore {
 }
 
 function Probe() {
-  const { status, user, login, logout, register } = useAuth();
+  const {
+    status,
+    user,
+    login,
+    logout,
+    register,
+    refreshProfile,
+    updateProfile,
+  } = useAuth();
 
   return (
     <div>
       <p data-testid="status">{status}</p>
       <p data-testid="user">{user?.email ?? 'none'}</p>
+      <p data-testid="user-name">{user?.name ?? 'none'}</p>
       <button
         type="button"
         onClick={() => {
@@ -74,6 +86,22 @@ function Probe() {
         }}
       >
         Register
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          void refreshProfile().catch(() => undefined);
+        }}
+      >
+        Refresh profile
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          void updateProfile({ name: 'Ada Byron Lovelace' }).catch(() => undefined);
+        }}
+      >
+        Update profile
       </button>
       <button
         type="button"
@@ -101,6 +129,7 @@ describe('AuthProvider', () => {
     loginAccountMock.mockReset();
     logoutAccountMock.mockReset();
     registerAccountMock.mockReset();
+    updateCurrentUserMock.mockReset();
     toastErrorMock.mockReset();
   });
 
@@ -192,6 +221,46 @@ describe('AuthProvider', () => {
 
     expect(await screen.findByText('authenticated')).toBeInTheDocument();
     expect(store.getAccessToken()).toBe('register-token');
+  });
+
+  it('refreshes the profile from the current-user endpoint', async () => {
+    const store = createAccessTokenStore({ refreshAccessToken: async () => 'token' });
+    const updatedUser = { ...publicUser, name: 'Ada Byron Lovelace' };
+    getCurrentUserMock
+      .mockResolvedValueOnce({ user: publicUser })
+      .mockResolvedValueOnce({ user: updatedUser });
+    const user = userEvent.setup();
+
+    renderProvider(store);
+    expect(await screen.findByText('authenticated')).toBeInTheDocument();
+    expect(screen.getByTestId('user-name')).toHaveTextContent('Ada Lovelace');
+
+    await user.click(screen.getByRole('button', { name: 'Refresh profile' }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('user-name')).toHaveTextContent('Ada Byron Lovelace');
+    });
+    expect(getCurrentUserMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('updates the profile and keeps the authenticated user in sync', async () => {
+    const store = createAccessTokenStore({ refreshAccessToken: async () => 'token' });
+    const updatedUser = { ...publicUser, name: 'Ada Byron Lovelace' };
+    getCurrentUserMock.mockResolvedValue({ user: publicUser });
+    updateCurrentUserMock.mockResolvedValue({ user: updatedUser });
+    const user = userEvent.setup();
+
+    renderProvider(store);
+    expect(await screen.findByText('authenticated')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Update profile' }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('user-name')).toHaveTextContent('Ada Byron Lovelace');
+    });
+    expect(updateCurrentUserMock).toHaveBeenCalledWith({
+      name: 'Ada Byron Lovelace',
+    });
   });
 
   it('clears local auth state after logout even when the API call fails', async () => {

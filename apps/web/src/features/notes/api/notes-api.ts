@@ -1,9 +1,11 @@
 import { apiClient } from '../../../lib/api/client';
 import type {
   CreateNoteInput,
+  ImportNotesResponse,
   NoteListQuery,
   NoteListResponse,
   NoteResponse,
+  NotesExportDocument,
   UpdateNoteInput,
 } from '../types';
 
@@ -38,4 +40,12 @@ export function setNoteTags(noteId: string, tagIds: string[]): Promise<NoteRespo
     `/v1/notes/${encodeURIComponent(noteId)}/tags`,
     { tagIds },
   );
+}
+
+export function exportNotes(signal?: AbortSignal): Promise<NotesExportDocument> {
+  return apiClient.get<NotesExportDocument>('/v1/notes/export', { signal });
+}
+
+export function importNotes(document: NotesExportDocument): Promise<ImportNotesResponse> {
+  return apiClient.post<ImportNotesResponse>('/v1/notes/import', document);
 }

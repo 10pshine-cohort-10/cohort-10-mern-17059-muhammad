@@ -66,3 +66,30 @@ export type NoteListQuery = {
   isPinned?: boolean;
   isArchived?: boolean;
 };
+
+export interface NoteExportNote {
+  title: string;
+  content: TiptapDocument;
+  isPinned: boolean;
+  isArchived: boolean;
+  createdAt: string;
+  updatedAt: string;
+  tags: string[];
+}
+
+export interface NotesExportDocument {
+  format: 'notes-app-export';
+  version: 1;
+  exportedAt: string;
+  notes: NoteExportNote[];
+}
+
+export interface ImportSummary {
+  notesImported: number;
+  tagsCreated: number;
+  tagsReused: number;
+}
+
+export interface ImportNotesResponse {
+  summary: ImportSummary;
+}

@@ -10,6 +10,7 @@ interface ConfirmDialogProps {
   onCancel: () => void;
   onConfirm: () => void;
   title: string;
+  tone?: 'danger' | 'primary';
 }
 
 export function ConfirmDialog({
@@ -22,7 +23,12 @@ export function ConfirmDialog({
   onCancel,
   onConfirm,
   title,
+  tone = 'danger',
 }: ConfirmDialogProps) {
+  const confirmButtonClassName =
+    tone === 'primary'
+      ? 'bg-slate-900 hover:bg-slate-800 focus-visible:ring-slate-900 disabled:bg-slate-400'
+      : 'bg-rose-600 hover:bg-rose-700 focus-visible:ring-rose-500 disabled:bg-rose-400';
   const titleId = useId();
   const descriptionId = useId();
   const cancelButtonRef = useRef<HTMLButtonElement>(null);
@@ -101,7 +107,7 @@ export function ConfirmDialog({
             type="button"
             onClick={onConfirm}
             disabled={loading}
-            className="inline-flex items-center justify-center gap-2 rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-rose-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-rose-400"
+            className={`inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold text-white transition focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:cursor-not-allowed ${confirmButtonClassName}`}
           >
             {loading && (
               <span

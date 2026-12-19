@@ -11,16 +11,23 @@ import {
 import { toast } from 'sonner';
 import { accessTokenStore as defaultAccessTokenStore } from '../../../lib/api/client';
 import type { AccessTokenStore } from '../../../lib/auth/access-token-store';
-import { getCurrentUser, loginAccount, logoutAccount, registerAccount } from '../api/auth-api';
-import type { LoginInput, PublicUser, RegisterInput } from '../types';
+import { getCurrentUser, loginAccount, logoutAccount, registerAccount, updateCurrentUser } from '../api/auth-api';
+import type {
+  LoginInput,
+  PublicUser,
+  RegisterInput,
+  UpdateProfileInput,
+} from '../types';
 
 export type AuthStatus = 'authenticated' | 'loading' | 'unauthenticated';
 
 export interface AuthContextValue {
   login: (input: LoginInput) => Promise<void>;
   logout: () => Promise<void>;
+  refreshProfile: (signal?: AbortSignal) => Promise<PublicUser>;
   register: (input: RegisterInput) => Promise<boolean>;
   status: AuthStatus;
+  updateProfile: (input: UpdateProfileInput) => Promise<PublicUser>;
   user: PublicUser | null;
 }
 
@@ -145,14 +152,35 @@ export function AuthProvider({
     }
   }, [store]);
 
+  const refreshProfile = useCallback(async (signal?: AbortSignal): Promise<PublicUser> => {
+    const { user } = await getCurrentUser(signal);
+
+    setState({ status: 'authenticated', user });
+
+    return user;
+  }, []);
+
+  const updateProfile = useCallback(
+    async (input: UpdateProfileInput): Promise<PublicUser> => {
+      const { user } = await updateCurrentUser(input);
+
+      setState({ status: 'authenticated', user });
+
+      return user;
+    },
+    [],
+  );
+
   const value = useMemo<AuthContextValue>(
     () => ({
       ...state,
       login,
       logout,
+      refreshProfile,
       register,
+      updateProfile,
     }),
-    [state, login, logout, register],
+    [state, login, logout, refreshProfile, register, updateProfile],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

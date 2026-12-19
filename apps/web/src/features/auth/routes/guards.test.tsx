@@ -23,7 +23,9 @@ function mockAuth(status: AuthStatus): void {
     user: status === 'authenticated' ? publicUser : null,
     login: jest.fn(),
     logout: jest.fn(),
+    refreshProfile: jest.fn(),
     register: jest.fn(),
+    updateProfile: jest.fn(),
   };
 
   useAuthMock.mockReturnValue(value);

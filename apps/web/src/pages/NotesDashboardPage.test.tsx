@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { ApiError } from '../lib/api';
 import {
   deleteNote,
+  importNotes,
   listNotes,
   updateNote,
 } from '../features/notes/api/notes-api';
@@ -25,7 +26,9 @@ jest.mock('../components/AppHeader', () => ({
 jest.mock('../features/notes/api/notes-api', () => ({
   createNote: jest.fn(),
   deleteNote: jest.fn(),
+  exportNotes: jest.fn(),
   getNote: jest.fn(),
+  importNotes: jest.fn(),
   listNotes: jest.fn(),
   setNoteTags: jest.fn(),
   updateNote: jest.fn(),
@@ -46,6 +49,7 @@ jest.mock('sonner', () => ({
 }));
 
 const deleteNoteMock = jest.mocked(deleteNote);
+const importNotesMock = jest.mocked(importNotes);
 const listNotesMock = jest.mocked(listNotes);
 const updateNoteMock = jest.mocked(updateNote);
 const createTagMock = jest.mocked(createTag);
@@ -97,6 +101,7 @@ function renderDashboard() {
 describe('NotesDashboardPage', () => {
   beforeEach(() => {
     deleteNoteMock.mockReset();
+    importNotesMock.mockReset();
     listNotesMock.mockReset();
     listNotesMock.mockResolvedValue({ notes: [] });
     updateNoteMock.mockReset();
@@ -551,6 +556,53 @@ describe('NotesDashboardPage', () => {
       'A tag with that name already exists.',
     );
     expect(screen.getByLabelText('Create a tag')).toHaveValue('Work');
+  });
+
+  it('refreshes notes and tags after a successful import', async () => {
+    const user = userEvent.setup();
+    listNotesMock
+      .mockResolvedValueOnce({ notes: [] })
+      .mockResolvedValueOnce({
+        notes: [createNoteFixture({ title: 'Imported note' })],
+      });
+    listTagsMock.mockResolvedValue({ tags: [] });
+    importNotesMock.mockResolvedValue({
+      summary: { notesImported: 1, tagsCreated: 0, tagsReused: 0 },
+    });
+
+    renderDashboard();
+    expect(await screen.findByText('No notes yet')).toBeInTheDocument();
+
+    const document = {
+      format: 'notes-app-export',
+      version: 1,
+      exportedAt: '2026-12-15T09:00:00.000Z',
+      notes: [
+        {
+          title: 'Imported note',
+          content: { type: 'doc', content: [{ type: 'paragraph' }] },
+          isPinned: false,
+          isArchived: false,
+          createdAt: '2026-12-14T08:00:00.000Z',
+          updatedAt: '2026-12-15T09:00:00.000Z',
+          tags: [],
+        },
+      ],
+    };
+    const file = new File([JSON.stringify(document)], 'notes-export.json', {
+      type: 'application/json',
+    });
+
+    await user.upload(screen.getByLabelText('Choose JSON file to import'), file);
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Import notes' }));
+
+    expect(await screen.findByText('Imported note')).toBeInTheDocument();
+    expect(importNotesMock).toHaveBeenCalledWith(document);
+    expect(listNotesMock).toHaveBeenCalledTimes(2);
+    await waitFor(() => {
+      expect(listTagsMock).toHaveBeenCalledTimes(2);
+    });
   });
 
   it('confirms before deleting and removes the deleted note', async () => {
