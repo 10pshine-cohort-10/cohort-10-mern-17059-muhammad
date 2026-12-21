@@ -48,7 +48,7 @@ src/
 - **Middleware:** authentication, request IDs, validation support, and error handling.
 - **Validators:** validate request bodies, params, query strings, and imported data.
 
-Frontend should use feature-oriented modules (for example `features/auth`, `features/notes`, `features/tags`, `features/profile`) with reusable components and API clients separated from page components.
+Frontend should use feature-oriented modules (for example `features/auth`, `features/notes`, `features/tags`, `features/profile`) with reusable components and API clients separated from page components. Lazy-load heavy route-only dependencies such as the Tiptap editor so they are not included in the initial application bundle.
 
 ## 2. Technology decisions
 
@@ -140,6 +140,7 @@ Use a consistent `/api/v1` prefix. Exact request/response DTOs should be defined
 | POST | `/api/v1/auth/refresh` | Rotate refresh token and issue new access token |
 | POST | `/api/v1/auth/logout` | Revoke current refresh session and clear cookie |
 | GET | `/api/v1/auth/me` | Return current user profile |
+| PATCH | `/api/v1/auth/me` | Update current user profile (name only) |
 
 ### Notes
 

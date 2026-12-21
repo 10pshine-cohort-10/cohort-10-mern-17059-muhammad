@@ -270,6 +270,7 @@ describe('POST /api/v1/auth/login', () => {
         throw new Error('secret database details');
       },
       findById: async () => null,
+      updateName: async () => null,
     };
     const unusedSessions: RefreshTokenSessionRepository = {
       create: async () => {},
@@ -350,6 +351,9 @@ describe('POST /api/v1/auth/login', () => {
         throw new Error('Not used by this test.');
       },
       getCurrentUser: async () => {
+        throw new Error('Not used by this test.');
+      },
+      updateCurrentUser: async () => {
         throw new Error('Not used by this test.');
       },
     };
