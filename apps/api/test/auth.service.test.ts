@@ -45,6 +45,7 @@ class FakeUserRepository implements UserRepository {
   profileUser: UserProfile | null = null;
   profileError: Error | null = null;
   requestedUserId: string | null = null;
+  updatedName: string | null = null;
 
   async emailExists(email: string): Promise<boolean> {
     return email === this.existingEmail;
@@ -81,6 +82,23 @@ class FakeUserRepository implements UserRepository {
     }
 
     return this.profileUser?.id === id ? this.profileUser : null;
+  }
+
+  async updateName(id: string, name: string): Promise<UserProfile | null> {
+    this.requestedUserId = id;
+    this.updatedName = name;
+
+    if (this.profileError !== null) {
+      throw this.profileError;
+    }
+
+    if (this.profileUser?.id !== id) {
+      return null;
+    }
+
+    this.profileUser = { ...this.profileUser, name };
+
+    return this.profileUser;
   }
 }
 
@@ -456,5 +474,41 @@ describe('Auth service current user', () => {
     const service = createAuthService(repository);
 
     await expectAppError(service.getCurrentUser(userId), 401, 'UNAUTHORIZED');
+  });
+});
+
+describe('Auth service profile update', () => {
+  it('updates only the authenticated user name and returns the public profile', async () => {
+    const repository = new FakeUserRepository();
+    repository.profileUser = {
+      id: userId,
+      name: 'Ada Lovelace',
+      email: validInput.email,
+      createdAt: new Date('2026-01-01T00:00:00.000Z'),
+    };
+    const service = createAuthService(repository);
+
+    const user = await service.updateCurrentUser(userId, { name: 'Grace Hopper' });
+
+    expect(repository.requestedUserId).to.equal(userId);
+    expect(repository.updatedName).to.equal('Grace Hopper');
+    expect(user).to.deep.equal({
+      id: userId,
+      name: 'Grace Hopper',
+      email: validInput.email,
+      createdAt: '2026-01-01T00:00:00.000Z',
+    });
+    expect(user).to.not.have.property('passwordHash');
+  });
+
+  it('rejects a profile update for a user that no longer exists', async () => {
+    const repository = new FakeUserRepository();
+    const service = createAuthService(repository);
+
+    await expectAppError(
+      service.updateCurrentUser(userId, { name: 'Grace Hopper' }),
+      401,
+      'UNAUTHORIZED',
+    );
   });
 });

@@ -7,6 +7,7 @@ import {
 import {
   DuplicateEmailError,
   userRepository,
+  type UserProfile,
   type UserRepository,
 } from '../repositories/user.repository.js';
 import type { PublicUser, UserSummary } from '../types/api.js';
@@ -14,7 +15,11 @@ import { AppError } from '../utils/app-error.js';
 import { unauthenticatedError } from '../utils/auth-errors.js';
 import { hashPassword, verifyPassword } from '../utils/password.js';
 import { createAccessToken, generateRefreshToken, hashRefreshToken } from '../utils/tokens.js';
-import type { LoginInput, RegisterInput } from '../validators/auth.validator.js';
+import type {
+  LoginInput,
+  RegisterInput,
+  UpdateProfileInput,
+} from '../validators/auth.validator.js';
 
 export interface LoginResult {
   user: UserSummary;
@@ -35,6 +40,7 @@ export interface AuthService {
   refresh(refreshToken: string | undefined): Promise<RefreshResult>;
   logout(refreshToken: string | undefined): Promise<void>;
   getCurrentUser(userId: string): Promise<PublicUser>;
+  updateCurrentUser(userId: string, input: UpdateProfileInput): Promise<PublicUser>;
 }
 
 // A valid Argon2id hash of a throwaway value. Verifying it for unknown emails
@@ -52,6 +58,15 @@ function emailAlreadyExistsError(): AppError {
 
 function invalidCredentialsError(): AppError {
   return new AppError(401, 'INVALID_CREDENTIALS', 'Invalid email or password.');
+}
+
+function toPublicUser(user: UserProfile): PublicUser {
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    createdAt: user.createdAt.toISOString(),
+  };
 }
 
 export function createAuthService(
@@ -73,12 +88,7 @@ export function createAuthService(
           passwordHash,
         });
 
-        return {
-          id: user.id,
-          name: user.name,
-          email: user.email,
-          createdAt: user.createdAt.toISOString(),
-        };
+        return toPublicUser(user);
       } catch (error) {
         if (error instanceof DuplicateEmailError) {
           throw emailAlreadyExistsError();
@@ -166,12 +176,17 @@ export function createAuthService(
         throw unauthenticatedError();
       }
 
-      return {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        createdAt: user.createdAt.toISOString(),
-      };
+      return toPublicUser(user);
+    },
+
+    async updateCurrentUser(userId, input) {
+      const user = await users.updateName(userId, input.name);
+
+      if (user === null) {
+        throw unauthenticatedError();
+      }
+
+      return toPublicUser(user);
     },
   };
 }

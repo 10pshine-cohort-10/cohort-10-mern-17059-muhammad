@@ -6,6 +6,7 @@ import {
   createLogoutController,
   createRefreshController,
   createRegisterController,
+  createUpdateCurrentUserController,
 } from '../controllers/auth.controller.js';
 import { authenticate } from '../middleware/authenticate.js';
 import { createRateLimiter } from '../middleware/rate-limit.js';
@@ -45,6 +46,7 @@ export function createAuthRouter(options: AuthRouterOptions = {}): Router {
   // refresh cookie, even after repeated or failed attempts.
   router.post('/logout', requireTrustedOrigin, createLogoutController(service));
   router.get('/me', authenticate, createCurrentUserController(service));
+  router.patch('/me', authenticate, createUpdateCurrentUserController(service));
 
   return router;
 }

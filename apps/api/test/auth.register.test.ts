@@ -196,6 +196,7 @@ describe('POST /api/v1/auth/register', () => {
       },
       findForLogin: async () => null,
       findById: async () => null,
+      updateName: async () => null,
     };
     const failingApp = createApp({
       apiRouter: createApiRouter({
@@ -242,6 +243,9 @@ describe('POST /api/v1/auth/register', () => {
         throw new Error('Not used by this test.');
       },
       getCurrentUser: async () => {
+        throw new Error('Not used by this test.');
+      },
+      updateCurrentUser: async () => {
         throw new Error('Not used by this test.');
       },
     };
