@@ -203,6 +203,44 @@ Errors:
 
 Logging out revokes the refresh-token family but does not invalidate an already-issued access token; access tokens remain valid until their short expiration.
 
+### Update the current user
+
+`PATCH /api/v1/auth/me`
+
+Requires `Authorization: Bearer <access-token>`. Only the authenticated user's own profile can be updated; the user ID comes from the verified access token, not the request body.
+
+Request body:
+
+```json
+{
+  "name": "Ada Byron Lovelace"
+}
+```
+
+`name` is required, trimmed, must contain at least one non-whitespace character, and is limited to 100 characters. The body is strict: unknown fields such as `email`, `id`, or `passwordHash` are rejected with `400 VALIDATION_ERROR` rather than ignored. Email changes, password changes, and other account fields are not supported by this endpoint.
+
+Success: `200 OK`
+
+```json
+{
+  "user": {
+    "id": "9f1c5f1e-6f95-4d9e-9f8f-8f4e5c2b7a11",
+    "name": "Ada Byron Lovelace",
+    "email": "ada@example.com",
+    "createdAt": "2026-01-01T00:00:00.000Z"
+  }
+}
+```
+
+Responses use `Cache-Control: no-store` and never include password hashes, refresh-token records, or other internal fields.
+
+Errors:
+
+| Status | Code | Meaning |
+|---|---|---|
+| `400` | `VALIDATION_ERROR` | The body is missing, malformed, contains unknown fields, or `name` is invalid. |
+| `401` | `UNAUTHORIZED` | The access token is missing, malformed, expired, invalid, or refers to a user that no longer exists. |
+
 ### Access-token authentication
 
 Protected endpoints accept a short-lived access JWT in the `Authorization` header:
@@ -242,3 +280,379 @@ Refresh and logout are cookie-authenticated state-changing operations. Both requ
 - Local development uses HTTP, so the cookie is not marked `Secure` there. Production must be served over HTTPS so `Secure` is effective.
 - The refresh-token family is the revocation unit. Logout and reuse detection revoke every active token in the family.
 - Never log passwords, access tokens, refresh tokens, token hashes, cookies, or authorization headers.
+
+## Notes
+
+All note endpoints require `Authorization: Bearer <access-token>`. The owner comes only from the verified access token, never from the request body, query string, or a custom header. Every database operation is scoped to the authenticated user, and a note owned by another user returns the same `404 NOT_FOUND` response as a note that does not exist.
+
+Note responses use this shape:
+
+```json
+{
+  "note": {
+    "id": "7b1f5c1e-6f95-4d9e-9f8f-8f4e5c2b7a11",
+    "title": "Meeting notes",
+    "content": {
+      "type": "doc",
+      "content": [
+        {
+          "type": "paragraph",
+          "content": [{ "type": "text", "text": "Discuss the roadmap." }]
+        }
+      ]
+    },
+    "isPinned": false,
+    "isArchived": false,
+    "createdAt": "2026-12-15T09:00:00.000Z",
+    "updatedAt": "2026-12-15T09:00:00.000Z",
+    "tags": [
+      { "id": "4f0f7a5a-1a7e-4c2f-9f0a-2f0a3c9b8d11", "name": "Work" }
+    ]
+  }
+}
+```
+
+- The owner `userId` is not returned.
+- New notes start with `isPinned` and `isArchived` set to `false`. Both can be changed with `PATCH /api/v1/notes/:id`.
+- `tags` is always an array and contains the tags currently assigned to the note.
+- Note responses use `Cache-Control: no-store`.
+
+### Create a note
+
+`POST /api/v1/notes`
+
+Request body:
+
+```json
+{
+  "title": "Meeting notes",
+  "content": {
+    "type": "doc",
+    "content": [
+      {
+        "type": "paragraph",
+        "content": [{ "type": "text", "text": "Discuss the roadmap." }]
+      }
+    ]
+  }
+}
+```
+
+| Field | Type | Rules |
+|---|---|---|
+| `title` | string | Required, trimmed, 1-200 characters. |
+| `content` | object | Required Tiptap JSON document with `type: "doc"`. See [Note content validation](#note-content-validation). |
+
+Unknown fields are rejected, including `userId`, `id`, `isPinned`, `isArchived`, `createdAt`, and `updatedAt`.
+
+Success: `201 Created`
+
+```json
+{
+  "note": {
+    "id": "7b1f5c1e-6f95-4d9e-9f8f-8f4e5c2b7a11",
+    "title": "Meeting notes",
+    "content": { "type": "doc", "content": [] },
+    "isPinned": false,
+    "isArchived": false,
+    "createdAt": "2026-12-15T09:00:00.000Z",
+    "updatedAt": "2026-12-15T09:00:00.000Z",
+    "tags": []
+  }
+}
+```
+
+Errors:
+
+| Status | Code | Meaning |
+|---|---|---|
+| `400` | `VALIDATION_ERROR` | The body is missing fields, has invalid values, contains unknown fields, or has invalid rich-text content. |
+| `401` | `UNAUTHORIZED` | The access token is missing, malformed, expired, or invalid. |
+| `413` | `PAYLOAD_TOO_LARGE` | The request body exceeds the API's 1 MB JSON limit. |
+| `500` | `INTERNAL_SERVER_ERROR` | An unexpected server error occurred. |
+
+### List notes
+
+`GET /api/v1/notes`
+
+Returns only the authenticated user's notes, ordered by most recently updated first. All filters are optional, are scoped to the authenticated user, and can be combined.
+
+| Query parameter | Type | Rules |
+|---|---|---|
+| `search` | string | Case-insensitive text search across the note title and Tiptap text content. Trimmed, at most 200 characters. `%` and `_` are matched literally. An empty value is ignored. |
+| `tagId` | UUID | Return only notes assigned to this tag. The tag must be usable by the authenticated user; another user's tag matches no notes. |
+| `isPinned` | `true` \| `false` | Return only pinned or unpinned notes. |
+| `isArchived` | `true` \| `false` | Return only archived or active notes. Default listing does not filter either state. |
+
+Unknown query parameters and invalid values return `400 VALIDATION_ERROR`.
+
+Examples:
+
+```text
+GET /api/v1/notes?search=roadmap
+GET /api/v1/notes?tagId=4f0f7a5a-1a7e-4c2f-9f0a-2f0a3c9b8d11
+GET /api/v1/notes?isPinned=true&isArchived=false
+GET /api/v1/notes?search=meeting&tagId=4f0f7a5a-1a7e-4c2f-9f0a-2f0a3c9b8d11&isPinned=true
+```
+
+```json
+{
+  "notes": [
+    {
+      "id": "7b1f5c1e-6f95-4d9e-9f8f-8f4e5c2b7a11",
+      "title": "Meeting notes",
+      "content": { "type": "doc", "content": [] },
+      "isPinned": false,
+      "isArchived": false,
+      "createdAt": "2026-12-15T09:00:00.000Z",
+      "updatedAt": "2026-12-15T09:00:00.000Z",
+      "tags": []
+    }
+  ]
+}
+```
+
+An account with no matching notes receives `200 OK` with `{ "notes": [] }`.
+
+Errors:
+
+| Status | Code | Meaning |
+|---|---|---|
+| `400` | `VALIDATION_ERROR` | A query parameter is invalid or unsupported. |
+| `401` | `UNAUTHORIZED` | The access token is missing, malformed, expired, or invalid. |
+| `500` | `INTERNAL_SERVER_ERROR` | An unexpected server error occurred. |
+
+### Get a note
+
+`GET /api/v1/notes/:id`
+
+`:id` must be a UUID. Success: `200 OK` with the standard `{ "note": ... }` response.
+
+Errors:
+
+| Status | Code | Meaning |
+|---|---|---|
+| `400` | `VALIDATION_ERROR` | `:id` is not a valid UUID. |
+| `401` | `UNAUTHORIZED` | The access token is missing, malformed, expired, or invalid. |
+| `404` | `NOT_FOUND` | The note does not exist or belongs to another user. |
+| `500` | `INTERNAL_SERVER_ERROR` | An unexpected server error occurred. |
+
+### Update a note
+
+`PATCH /api/v1/notes/:id`
+
+Request body must contain at least one of:
+
+| Field | Type | Rules |
+|---|---|---|
+| `title` | string | Trimmed, 1-200 characters. |
+| `content` | object | Tiptap JSON document with `type: "doc"`. |
+| `isPinned` | boolean | Pin or unpin the note. |
+| `isArchived` | boolean | Archive or restore the note. |
+
+Unknown fields are rejected, including `userId`, `id`, `createdAt`, and `updatedAt`. Only the supplied fields change, so pinning or archiving a note preserves its title, content, and tags; `updatedAt` is refreshed by the server.
+
+Success: `200 OK` with the standard `{ "note": ... }` response.
+
+Errors:
+
+| Status | Code | Meaning |
+|---|---|---|
+| `400` | `VALIDATION_ERROR` | The body is empty, contains unknown fields, has invalid values, or has invalid rich-text content. |
+| `401` | `UNAUTHORIZED` | The access token is missing, malformed, expired, or invalid. |
+| `404` | `NOT_FOUND` | The note does not exist or belongs to another user. |
+| `413` | `PAYLOAD_TOO_LARGE` | The request body exceeds the API's 1 MB JSON limit. |
+| `500` | `INTERNAL_SERVER_ERROR` | An unexpected server error occurred. |
+
+### Delete a note
+
+`DELETE /api/v1/notes/:id`
+
+Success: `204 No Content`
+
+Errors:
+
+| Status | Code | Meaning |
+|---|---|---|
+| `400` | `VALIDATION_ERROR` | `:id` is not a valid UUID. |
+| `401` | `UNAUTHORIZED` | The access token is missing, malformed, expired, or invalid. |
+| `404` | `NOT_FOUND` | The note does not exist or belongs to another user. |
+| `500` | `INTERNAL_SERVER_ERROR` | An unexpected server error occurred. |
+
+## Tags
+
+All tag endpoints require `Authorization: Bearer <access-token>`. Tags are always scoped to the authenticated user. Duplicate names are detected after trimming, Unicode NFKC normalization, and lowercasing, so `Work`, ` work `, and `WORK` are the same tag for one user. Different users may each have a tag with the same name.
+
+A tag response uses this shape:
+
+```json
+{
+  "tag": {
+    "id": "4f0f7a5a-1a7e-4c2f-9f0a-2f0a3c9b8d11",
+    "name": "Work",
+    "createdAt": "2026-12-15T09:00:00.000Z"
+  }
+}
+```
+
+The owner `userId` and the internal normalized name are not returned. Tag responses use `Cache-Control: no-store`.
+
+### Create a tag
+
+`POST /api/v1/tags`
+
+```json
+{ "name": "Work" }
+```
+
+`name` is required, trimmed, 1-50 characters, and cannot contain control characters. Unknown fields are rejected. An existing normalized name returns `409 TAG_ALREADY_EXISTS`. Success: `201 Created` with `{ "tag": ... }`.
+
+### List tags
+
+`GET /api/v1/tags`
+
+Returns only the authenticated user's tags, ordered by name. An account with no tags receives `200 OK` with `{ "tags": [] }`.
+
+### Rename a tag
+
+`PATCH /api/v1/tags/:id`
+
+```json
+{ "name": "Projects" }
+```
+
+`:id` must be a UUID. The same rules and duplicate handling as tag creation apply. A tag owned by another user returns `404 NOT_FOUND`. Success: `200 OK` with `{ "tag": ... }`.
+
+### Delete a tag
+
+`DELETE /api/v1/tags/:id`
+
+Deletes the owned tag and removes it from every note it was assigned to. Success: `204 No Content`. A tag owned by another user returns `404 NOT_FOUND`.
+
+### Assign or replace the tags on a note
+
+`PUT /api/v1/notes/:id/tags`
+
+```json
+{ "tagIds": ["4f0f7a5a-1a7e-4c2f-9f0a-2f0a3c9b8d11"] }
+```
+
+The request replaces the note's complete tag set. `tagIds` is required, must be an array of UUIDs, is de-duplicated, and may contain at most 50 tags. Every tag must belong to the authenticated user. An invalid ID returns `400 VALIDATION_ERROR`; a missing note, another user's note, or a missing/foreign tag returns `404 NOT_FOUND` without revealing which resource failed. Success: `200 OK` with the updated `{ "note": ... }` including `tags`.
+
+### Remove a tag from a note
+
+`DELETE /api/v1/notes/:id/tags/:tagId`
+
+Removes the association between the owned note and the tag. Success: `204 No Content`, including when the tag was not assigned. A missing note or another user's note returns `404 NOT_FOUND`. Malformed IDs return `400 VALIDATION_ERROR`.
+
+### Tag errors
+
+| Status | Code | Meaning |
+|---|---|---|
+| `400` | `VALIDATION_ERROR` | A tag name, tag ID, note ID, or `tagIds` value is invalid, or the body contains unknown fields. |
+| `401` | `UNAUTHORIZED` | The access token is missing, malformed, expired, or invalid. |
+| `404` | `NOT_FOUND` | The tag or note does not exist or belongs to another user. |
+| `409` | `TAG_ALREADY_EXISTS` | The normalized tag name already exists for this user. |
+| `500` | `INTERNAL_SERVER_ERROR` | An unexpected server error occurred. |
+
+## JSON export and import
+
+Both endpoints require authentication, operate only on the authenticated user's data, and use `Cache-Control: no-store`.
+
+### Export notes
+
+`GET /api/v1/notes/export`
+
+Exports every note owned by the authenticated user, including archived and pinned notes, with its tags.
+
+```json
+{
+  "format": "notes-app-export",
+  "version": 1,
+  "exportedAt": "2026-12-15T09:00:00.000Z",
+  "notes": [
+    {
+      "title": "Meeting notes",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [{ "type": "text", "text": "Discuss the roadmap." }]
+          }
+        ]
+      },
+      "isPinned": true,
+      "isArchived": false,
+      "createdAt": "2026-12-14T08:00:00.000Z",
+      "updatedAt": "2026-12-15T09:00:00.000Z",
+      "tags": ["Work", "Planning"]
+    }
+  ]
+}
+```
+
+- The document format identifier is `notes-app-export` and the current version is `1`.
+- Note IDs and owner IDs are intentionally omitted. Tags are represented by name.
+- The response never contains another user's notes.
+
+### Import notes
+
+`POST /api/v1/notes/import`
+
+Send an export document, or any document with the same validated structure, as the request body. The whole document is validated before any write occurs.
+
+Rules and limits:
+
+- `format` must be `notes-app-export` and `version` must be `1`.
+- `exportedAt` must be an ISO 8601 timestamp.
+- `notes` must be an array with at most 500 notes.
+- Each note requires `title`, `content`, `isPinned`, `isArchived`, `createdAt`, `updatedAt`, and `tags`. The Tiptap content rules and 256 KB content limit are the same as for note creation.
+- `title` is trimmed and limited to 200 characters. `tags` must be an array of at most 50 valid tag names.
+- Unknown fields are rejected everywhere, including imported `id`, `userId`, or owner data. Imported ownership is always replaced with the authenticated user.
+- The request body uses the API's 1 MB JSON limit.
+- The entire import runs in one database transaction. If any note, tag, or association cannot be written, nothing is imported.
+
+Duplicate policy:
+
+- Import always creates new notes. Notes are not de-duplicated by title, ID, or content, so importing the same document twice creates a second set of notes.
+- Tags are matched by normalized name. An existing tag owned by the authenticated user is reused; otherwise a new tag is created.
+- Tag names within one imported note are de-duplicated.
+
+Success: `201 Created`
+
+```json
+{
+  "summary": {
+    "notesImported": 1,
+    "tagsCreated": 1,
+    "tagsReused": 0
+  }
+}
+```
+
+`tagsCreated` and `tagsReused` count distinct tags resolved during the import; they do not include repeated references to the same tag.
+
+Errors:
+
+| Status | Code | Meaning |
+|---|---|---|
+| `400` | `VALIDATION_ERROR` | The document is malformed, uses an unsupported format or version, violates a limit, or contains invalid note content or tags. |
+| `401` | `UNAUTHORIZED` | The access token is missing, malformed, expired, or invalid. |
+| `413` | `PAYLOAD_TOO_LARGE` | The request body exceeds the API's 1 MB JSON limit. |
+| `500` | `INTERNAL_SERVER_ERROR` | An unexpected server error occurred. Failed imports are rolled back. |
+
+### Note content validation
+
+`content` must be a Tiptap JSON document:
+
+- The root must be an object with `type` equal to `"doc"`.
+- The root may contain a `content` array of nodes.
+- Nodes may contain `type`, `text`, `attrs`, `marks`, and `content`. Unknown fields are rejected.
+- A `text` node must contain a string `text` value and may contain `marks`. Non-text nodes cannot contain `text`.
+- A node cannot contain both `text` and child `content`.
+- Node and mark `type` values must start with a letter and contain only letters, digits, underscores, or hyphens.
+- Attribute values must be valid JSON values.
+- Limits: 256 KB of serialized content, 100 levels of nesting, 20,000 nodes, 200,000 text characters, 50 marks per node, and 64 characters per type name.
+
+Malformed or oversized content returns `400 VALIDATION_ERROR` with a `content` detail. Note titles and validation messages are never written to logs.

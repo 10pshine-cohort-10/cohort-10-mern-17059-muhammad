@@ -39,7 +39,7 @@ Do not guess script names before they exist. Keep this README synchronized with 
 
 ## Testing
 
-Run the backend tests with `npm test --workspace @notes-app/api`. Authentication tests use the PostgreSQL database configured in `apps/api/.env`, require the Prisma migrations to be applied, and remove their test users after the suite. Copy `apps/api/.env.example` to `apps/api/.env`, replace the example `DATABASE_URL` and `JWT_SECRET` placeholder, and set `FRONTEND_ORIGIN` to the exact browser origin allowed to call credentialed auth endpoints (for local Vite development, `http://localhost:5173`). Apply schema changes with `npm run prisma:migrate:deploy --workspace @notes-app/api` (or `prisma:migrate:dev` while developing).
+Run the backend tests with `npm test --workspace @notes-app/api`. Backend tests use the PostgreSQL database configured in `apps/api/.env`, require the Prisma migrations to be applied, and remove their test users after the suite. Copy `apps/api/.env.example` to `apps/api/.env`, replace the example `DATABASE_URL` and `JWT_SECRET` placeholder, and set `FRONTEND_ORIGIN` to the exact browser origin allowed to call credentialed auth endpoints (for local Vite development, `http://localhost:5173`). Apply schema changes with `npm run prisma:migrate:deploy --workspace @notes-app/api` (or `prisma:migrate:dev` while developing).
 
 ## Documentation
 

@@ -13,7 +13,11 @@ import type {
   RegisterResponse,
 } from '../types/api.js';
 import { readCookie } from '../utils/cookies.js';
-import { parseLoginInput, parseRegisterInput } from '../validators/auth.validator.js';
+import {
+  parseLoginInput,
+  parseRegisterInput,
+  parseUpdateProfileInput,
+} from '../validators/auth.validator.js';
 
 function getRefreshToken(request: Request): string | undefined {
   return readCookie(request.headers.cookie, refreshCookie.name);
@@ -78,6 +82,18 @@ export function createCurrentUserController(service: AuthService): RequestHandle
   return async (request, response) => {
     const { userId } = requireAuthContext(request);
     const user = await service.getCurrentUser(userId);
+    const body: CurrentUserResponse = { user };
+
+    response.setHeader('Cache-Control', 'no-store');
+    response.status(200).json(body);
+  };
+}
+
+export function createUpdateCurrentUserController(service: AuthService): RequestHandler {
+  return async (request, response) => {
+    const { userId } = requireAuthContext(request);
+    const input = parseUpdateProfileInput(request.body as unknown);
+    const user = await service.updateCurrentUser(userId, input);
     const body: CurrentUserResponse = { user };
 
     response.setHeader('Cache-Control', 'no-store');

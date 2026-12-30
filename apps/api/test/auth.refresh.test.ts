@@ -318,6 +318,9 @@ describe('POST /api/v1/auth/refresh', () => {
       getCurrentUser: async () => {
         throw new Error('Not used by this test.');
       },
+      updateCurrentUser: async () => {
+        throw new Error('Not used by this test.');
+      },
     };
     const limitedApp = createApp({
       apiRouter: createApiRouter({
