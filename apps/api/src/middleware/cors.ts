@@ -2,7 +2,7 @@ import type { RequestHandler } from 'express';
 import { env } from '../config/env.js';
 import { forbiddenOriginError } from '../utils/auth-errors.js';
 
-const allowedMethods = 'GET,POST,PATCH,DELETE,OPTIONS';
+const allowedMethods = 'GET,POST,PUT,PATCH,DELETE,OPTIONS';
 const allowedHeaders = 'Authorization,Content-Type';
 
 export const corsMiddleware: RequestHandler = (request, response, next) => {

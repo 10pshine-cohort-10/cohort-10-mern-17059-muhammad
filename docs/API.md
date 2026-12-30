@@ -4,8 +4,8 @@ The API is served under `/api/v1`. Operational health checks are available at `/
 
 ## Conventions
 
-- Requests and responses use JSON.
-- Timestamps are ISO 8601 strings in UTC.
+- Requests and responses use JSON. JSON request bodies are limited to 1 MB. Malformed JSON returns `400 INVALID_JSON`, an oversized body returns `413 PAYLOAD_TOO_LARGE`, an unsupported charset or content encoding returns `415 UNSUPPORTED_MEDIA_TYPE`, and other unreadable bodies return `400 BAD_REQUEST`.
+- Timestamps are ISO 8601 strings in UTC, ending in `Z`.
 - Error responses use one shape:
 
   ```json
@@ -537,13 +537,13 @@ Deletes the owned tag and removes it from every note it was assigned to. Success
 { "tagIds": ["4f0f7a5a-1a7e-4c2f-9f0a-2f0a3c9b8d11"] }
 ```
 
-The request replaces the note's complete tag set. `tagIds` is required, must be an array of UUIDs, is de-duplicated, and may contain at most 50 tags. Every tag must belong to the authenticated user. An invalid ID returns `400 VALIDATION_ERROR`; a missing note, another user's note, or a missing/foreign tag returns `404 NOT_FOUND` without revealing which resource failed. Success: `200 OK` with the updated `{ "note": ... }` including `tags`.
+The request replaces the note's complete tag set. `tagIds` is required, must be an array of UUIDs, is de-duplicated, and may contain at most 50 tags. Every tag must belong to the authenticated user. An invalid ID returns `400 VALIDATION_ERROR`; a missing note, another user's note, or a missing/foreign tag returns `404 NOT_FOUND` without revealing which resource failed. Success: `200 OK` with the updated `{ "note": ... }` including `tags`. The note's `updatedAt` is refreshed.
 
 ### Remove a tag from a note
 
 `DELETE /api/v1/notes/:id/tags/:tagId`
 
-Removes the association between the owned note and the tag. Success: `204 No Content`, including when the tag was not assigned. A missing note or another user's note returns `404 NOT_FOUND`. Malformed IDs return `400 VALIDATION_ERROR`.
+Removes the association between the owned note and the tag. Success: `204 No Content`, including when the tag was not assigned. The note's `updatedAt` is refreshed when an association is removed. A missing note or another user's note returns `404 NOT_FOUND`. Malformed IDs return `400 VALIDATION_ERROR`.
 
 ### Tag errors
 
@@ -605,7 +605,7 @@ Send an export document, or any document with the same validated structure, as t
 Rules and limits:
 
 - `format` must be `notes-app-export` and `version` must be `1`.
-- `exportedAt` must be an ISO 8601 timestamp.
+- `exportedAt` must be an ISO 8601 UTC timestamp ending in `Z`.
 - `notes` must be an array with at most 500 notes.
 - Each note requires `title`, `content`, `isPinned`, `isArchived`, `createdAt`, `updatedAt`, and `tags`. The Tiptap content rules and 256 KB content limit are the same as for note creation.
 - `title` is trimmed and limited to 200 characters. `tags` must be an array of at most 50 valid tag names.

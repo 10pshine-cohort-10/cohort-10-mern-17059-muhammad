@@ -341,8 +341,9 @@ export function createNoteRepository(client: PrismaClient = prisma): NoteReposit
           });
         }
 
-        const row = await tx.note.findUniqueOrThrow({
+        const row = await tx.note.update({
           where: { id: noteId },
+          data: { updatedAt: new Date() },
           select: noteSelect,
         });
 
@@ -361,7 +362,15 @@ export function createNoteRepository(client: PrismaClient = prisma): NoteReposit
           return false;
         }
 
-        await tx.noteTag.deleteMany({ where: { noteId, tagId } });
+        const { count } = await tx.noteTag.deleteMany({ where: { noteId, tagId } });
+
+        if (count > 0) {
+          await tx.note.update({
+            where: { id: noteId },
+            data: { updatedAt: new Date() },
+            select: { id: true },
+          });
+        }
 
         return true;
       });
